@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cypress Component Test</title>
+</head>
+<body>
+<!--
+    Cypress mounts each component test into this <body>. No extra markup
+    is required here - unlike the real WordPress admin page (which uses
+    <div id="arm-root">), component tests mount directly into <body> via
+    `cy.mount()`, so any component relying on a specific container id
+    should not assume one exists in this harness.
+-->
+<div data-cy-root></div>
+</body>
+</html>

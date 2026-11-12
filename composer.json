@@ -1,0 +1,29 @@
+{
+    "name": "advanced-role-manager/plugin",
+    "description": "Advanced Role Manager - WordPress plugin for comprehensive role and capability management",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "AdvancedRoleManager\\": "includes/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ARMTests\\": "tests/phpunit/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --testsuite main",
+        "lint": "for f in $(find includes -name '*.php') advanced-role-manager.php uninstall.php; do php -l \"$f\" || exit 1; done"
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}

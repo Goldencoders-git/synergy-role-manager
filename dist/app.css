@@ -1,0 +1,36 @@
+/*!******************************************************************************************************************************************************************!*\
+  !*** css ./node_modules/css-loader/dist/cjs.js!./node_modules/postcss-loader/dist/cjs.js!./node_modules/sass-loader/dist/cjs.js!./assets/src/styles/global.scss ***!
+  \******************************************************************************************************************************************************************/
+@import url(https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css);
+/*!**********************************************************************************************************************************************************************!*\
+  !*** css ./node_modules/css-loader/dist/cjs.js!./node_modules/postcss-loader/dist/cjs.js!./node_modules/sass-loader/dist/cjs.js!./assets/src/styles/global.scss (1) ***!
+  \**********************************************************************************************************************************************************************/
+#arm-root {
+  direction: inherit;
+}
+
+.arm-root-container {
+  margin-inline-start: -20px;
+}
+
+.arm-root-container * {
+  box-sizing: border-box;
+}
+
+.arm-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.arm-condition-card {
+  border-inline-start: 3px solid var(--arm-condition-accent, #0f766e);
+}
+
+@media (max-width: 768px) {
+  .arm-root-container {
+    margin-inline-start: 0;
+  }
+}
+
+/*# sourceMappingURL=app.css.map*/

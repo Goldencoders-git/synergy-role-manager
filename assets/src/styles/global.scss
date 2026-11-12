@@ -1,0 +1,40 @@
+@import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+
+#arm-root {
+	direction: inherit;
+}
+
+.arm-root-container {
+	margin-inline-start: -20px;
+}
+
+// F-RTL-3: WordPress gives admin content a fixed inset toward the native
+// admin menu (#wpcontent padding-left/right: 20px, mirrored per direction).
+// The margin-inline-start pull-in above cancels exactly that inset so the
+// plugin's own spacing system supplies the visual gap next to the admin
+// menu - with no direction-specific hard-coded offsets.
+// (No #wpcontent padding reset: zeroing WP's own inset changes the end-side
+// width in both LTR and RTL; the pull-in alone is exact and symmetric.)
+
+// WordPress admin notices / wrap styles can leak default margins; reset
+// inside our app boundary so MUI's own spacing system is the only source
+// of truth.
+.arm-root-container * {
+	box-sizing: border-box;
+}
+
+.arm-source-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.arm-condition-card {
+	border-inline-start: 3px solid var(--arm-condition-accent, #0f766e);
+}
+
+@media (max-width: 768px) {
+	.arm-root-container {
+		margin-inline-start: 0;
+	}
+}

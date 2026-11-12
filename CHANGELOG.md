@@ -1,0 +1,632 @@
+# Changelog
+
+All notable changes to the **Advanced Role Manager** plugin are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to
+[Semantic Versioning](https://semver.org/) as far as practical for a WordPress plugin.
+
+## [1.1.13] - 2026-10-20
+
+### Changed
+
+- **Manual-only origin display (Role Origins + Permission Matrix)**: the
+  origin chip no longer shows automatic labels as if they were provenance.
+  When an administrator registered an origin through the manual override
+  mechanism, the exact registered label is shown; every other row renders
+  the localized **“Not registered” / «ثبت نشده»** label instead of the
+  previous ambiguous “Unknown”. The decision is server-derived
+  (`origin_is_manual`, `origin_registered_label` — additive, read-only
+  fields on the attribution read); evidence layers, confidence and the
+  manual override workflow/validation are unchanged, no stored attribution
+  or ownership data is rewritten, and the display change never affects
+  authorization or role–capability behavior.
+- **Legacy Core display (Baseline panel)**: the baseline “core” chip no
+  longer renders the stored snapshot flag as-is. Rows the administrator
+  never manually corrected are labelled from the trusted canonical
+  classification (`canonical_is_core`, derived read-only from
+  `is_canonical_core_item()`): canonical+flagged → “Core”,
+  flagged-but-non-canonical (the pre-v1.1.6 legacy snapshot pattern) →
+  **“Core (legacy flag)”**, canonical-but-unflagged → “Core (flag not
+  recorded)”, otherwise → “Non-core”. Manual corrections keep displaying
+  the admin’s own assertion. The stored `is_core` values are never
+  rewritten (no data migration in this release), the canonical gate that
+  feeds origin classification is untouched, and a stale baseline flag
+  still cannot create a `source_type = core` attribution.
+
+### Tests
+
+- New `OriginDisplayContractTest` locks: registered-origin display data,
+  non-manual rows staying non-manual (inferred/weak evidence included),
+  manual-override survival through reconciliation, legacy `is_core = 1`
+  being unable to produce a core attribution, canonical core still
+  classifying correctly, no silent baseline rewrites on read, role/capability
+  identity separation unaffected, and derived fields being additive to the
+  raw row contract.
+- `TranslationContractsTest` extends to v1.1.13 declarations, the exact
+  “Not registered” copy in both locales, and the manual-only display rules
+  in the shared components.
+
+### Unchanged by design
+
+- No automatic origin scanning, static source analysis or runtime tracing
+  was introduced. Historical legacy `is_core = 1` rows remain in storage —
+  correcting production data still requires a separately authorized
+  migration with a dry-run preview.
+
+## [1.1.12] - 2026-10-20
+
+### Added
+
+- **Immediate origin attribution for ARM-created roles (H3)**:
+  `RolesController::create_role()` now writes the matching Role Origins row
+  at the creation site (`AttributionResolver::record_arm_created_role()`),
+  labeled `plugin:advanced-role-manager` with layer-2 / high-confidence
+  semantics. Previously BacktraceTracker deliberately skipped this plugin's
+  own mutations, so an ARM-created role showed indefinite "Unknown" on the
+  Role Origins page until the next scheduled reconciliation filled it as
+  unknown/low. Ownership semantics are unchanged — the trusted registry
+  remains the only ownership evidence; a failed attribution write is
+  logged and does not fail role creation.
+- Behavior locks as regression contracts (new suites): role creation
+  attribution (`RoleCreateAttributionContractTest`), additive Origins
+  coverage (`AttributionCoverageContractTest`), legacy-baseline manual
+  correction (`LegacyBaselineOverrideContractTest`), and the
+  discovery-vs-attribution independence contract
+  (`RoleDiscoveryContractTest`).
+
+### Fixed
+
+- **Role Origins incomplete when the attribution table is partially
+  populated (H5)**: `list_attribution` now performs an additive-only
+  coverage fill (`AttributionResolver::ensure_coverage()`) for identities
+  registered after the last reconciliation pass. Existing rows — manual
+  overrides and layer-1/2 evidence included — are never touched, nothing
+  is deleted on a read, evidence is never manufactured (the same canonical
+  -set x baseline cross-join verdict as reconciliation), and a failed fill
+  is logged while the response still serves the current rows. Idempotent:
+  repeated reads fill nothing.
+- **Override dialog discloses the source-label rule (H4)**: both the
+  baseline override dialog and the add-entry dialog now show, before
+  submission, that a non-core classification requires a recognized source
+  label (localized, RTL-safe), with the inline error state hinting while
+  the field is empty for a non-core selection. Server-side validation is
+  unchanged and remains authoritative.
+
+### Notes
+
+- Legacy-shaped baseline rows (pre-1.1.6 records with `is_core = 1` stamped
+  on non-canonical items) are NOT auto-migrated, per the no-historical
+  -rewrite policy. They can be corrected individually through the existing
+  manual override workflow (now contract-tested); whether such rows exist
+  on a specific site must be verified against that site's database.
+
+## [1.1.11] - 2026-10-19
+
+### Added
+
+- Backend contract regression tests for the fixes below, each exercising the
+  actual failure conditions (not only happy paths): REST authorization/route
+  wiring (`RestAuthorizationContractTest`), audit REST + annotation contracts
+  (`AuditRestEndpointsContractTest`), role-update ordering and the reworked
+  administrator self-lockout guard (`RolesUpdateContractTest`), snapshot
+  persistence and diagnosis (`SnapshotManagerTest`), plus case additions to
+  the rule-engine, rule ordering, matrix, attribution, baseline-activation
+  and audit-entries suites.
+- UI/REST contract surface: audit entries are annotated server-side with
+  `rollbackable`; matrix bulk responses name skipped rows (`skipped_items`);
+  role/matrix mutation responses distinguish `audit_logged: false` with an
+  explicit `audit_warning`.
+
+### Fixed
+
+- **Rule conditions on absent user metadata (DATA-012)**: an ABSENT meta key
+  is no longer conflated with a stored empty value. `get_user_meta()` returns
+  `''` for both, so a rule like "user_meta contains ''" matched every user
+  who had simply never set the key and silently denied the capability.
+  Absent keys now fail closed (equals/contains false, not_equals true in the
+  strict sense); a deliberately stored empty string keeps the old
+  comparison behavior.
+- **IP condition normalization (DATA-002)**: proxy-header inputs are validated
+  (CIDR bounds, strict `X-Forwarded-For` parsing) and malformed proxy data is
+  logged exactly once per request instead of being silently trusted.
+- **Rollback marking integrity (DATA-004)**: `mark_rolled_back` is now a
+  conditional compare-and-set; a lost race or failed write leaves the entry
+  retryable instead of claiming the rollback, and create-role restore is
+  idempotent for ARM-owned released roles while still refusing ghost rows.
+- **Audit read determinism and 3-state status (DATA-009/010)**: same-second
+  audit reads tie-break by id DESC; a storage failure is a `null` (reported
+  as REST 503-class storage error, never an empty list), and
+  `get_entry_status()` distinguishes found / not found / storage failure at
+  the REST boundary (400/404/500 correctly separated).
+- **Rollbackability annotation (DATA-005)**: the Auditor REST response marks
+  whether each entry is really rollbackable; the Audit page hides the
+  rollback control for entries the server declares non-rollbackable.
+- **Baseline-override honesty (DATA-006)**: the attribution projection write
+  is checked — a failed update or an insert that does not provably land
+  makes the override endpoint return failure (500) instead of reporting
+  success. Retry is idempotent.
+- **Baseline capture completeness (DATA-007)**: the captured flag is set only
+  when the baseline is provably complete on the read side; re-captures are
+  de-duplicated by identity, a partial activation leaves the flag unset so
+  the next activation completes the missing rows, and the recovery path
+  verifies completeness the same way.
+- **Snapshot persistence (DATA-008)**: snapshot insert results are checked
+  and failures logged with a diagnosable message; a missing pending
+  "before" state is diagnosed, not silently swallowed.
+- **Rule priority semantics (DATA-013)**: rule evaluation orders by
+  priority (then id) instead of unordered reads, and updates that omit a
+  priority preserve the stored value instead of resetting it to 10.
+- **Rule deletion contract (DATA-014)**: delete distinguishes a failed write
+  (storage error) from an unknown rule and reports the correct REST status,
+  never a fictitious 200 success.
+- **`is_rolled_back` filter validation (DATA-015)**: the audit filter
+  validates 0/1 at the REST boundary (400 on garbage instead of ignoring it).
+- **Ownership + audit-trail honesty (OWN-001/OWN-004/OWN-005)**: role updates
+  validate the ENTIRE input before any write (a rejected rename/capability
+  mix leaves no partial, unaudited change); failed roles-option writes are
+  500s, not fake successes; failed audit writes surface
+  `audit_logged:false` + an explicit warning in the response; and the
+  administrator self-lockout guard now also refuses the ID-based
+  revocation bypass (an explicit `false` revokes a capability just like
+  omitting the key).
+- **Rule-route charset consistency (REL-018, reconciliation)**: verified the
+  rule-route parameter regex is consistent by design with the create-path
+  identifier charset (dot-free contains-what-it-matches keys) and pinned
+  both as test evidence; no defect existed to fix here.
+- **Matrix accounting**: malformed rows are counted exactly once and named
+  in `skipped_items` (a mid-release regression double-counted malformed
+  rows when named-row reporting was added).
+
+### Changed (UI/i18n)
+
+- **Matrix page (UI-001/UI-004)**: a failed fetch renders the shared error
+  state with retry instead of a silently empty grid; named skipped rows are
+  surfaced after a mixed save.
+- **Dashboard (UI-003)**: all sources failing renders the error state with a
+  combined retry; partial failures show an explicit warning banner instead
+  of quietly reading as zeros.
+- **Audit page (UI-002/UI-006)**: the rollback confirmation cannot be
+  re-triggered while its request is in flight; icon-only buttons gained
+  accessible labels (also Rules, Roles, condition removal, and the mobile
+  menu toggle).
+- **Client fallback (I18N-001)**: the transport-error fallback is now an
+  i18n key (the English UI no longer falls back to a hardcoded Persian
+  sentence).
+- **Plural forms (I18N-002)**: `matrix.pendingChanges` uses i18next
+  `_one/_other` plural forms so English reads "1 unsaved change".
+
+## [1.1.10] - 2026-10-19
+
+### Added
+
+- Regression tests for the three fixes below:
+  `tests/phpunit/RuleEngineStorageFailureTest.php` (5 cases) and
+  `tests/phpunit/RollbackIntegrityTest.php` (12 cases), each covering the
+  failure paths - not only the happy paths.
+
+### Fixed
+
+- **Rule engine (audit finding DATA-001)**: a failed rules-table read
+  (`wpdb` returning `null`) is no longer conflated with a successful
+  zero-row read. A failed read now (a) writes exactly one diagnosable PHP
+  error-log record for the degraded request (same channel and format as
+  `RuleRepository::get_all()`, no sensitive data), (b) leaves the caps
+  unchanged rather than pretending to have evaluated rules, and (c) is
+  reset by `invalidate_rules_cache()` so fresh rules are read as soon as
+  storage recovers - a failed read can never again silently disable every
+  restriction for a request.
+- **Rollback ownership (audit finding OWN-002)**: delete-role rollback
+  registers ownership only after verifying that `add_role()` actually
+  created the role (a non-null result). A refused creation (`null`, e.g. a
+  racing foreign writer recreated the role key) fails closed: no ownership
+  is claimed for a role ARM did not create, the foreign role is left
+  untouched, and the released-ownership history stays intact.
+- **Rollback honesty (audit finding DATA-003)**: rollback outcomes are now
+  explicit at every branch. Delete-role rollback fails instead of
+  overwriting a pre-existing role; rename rollback fails when the captured
+  previous name is missing, the target role is gone, or the roles-option
+  write fails; create-role rollback verifies the removal took effect
+  (an already-absent role is documented idempotent success); and bulk
+  matrix rollback reports skipped roles (`partial=true`, skipped keys and
+  names in the message) instead of blanket success. `is_rolled_back=1` is
+  written only for complete restorations - incomplete ones stay unmarked
+  and retryable.
+
+## [1.1.9] - 2026-10-19
+
+### Changed
+
+- **Dashboard redesign**: the summary cards (roles, capabilities, audit
+  entries, active rules) were rebuilt with icon chips, prominent numeric
+  values, and descriptive captions under each stat. Unchanged metrics and
+  the same REST data sources; the audit card now reports the paginated
+  total instead of the 5-entry preview length.
+- **New "Role distribution" visualization**: horizontal bars of the users
+  currently assigned to each role, rendered from the existing
+  `RolesController::list_roles` `user_count` values (no additional requests,
+  no chart library, accessible per-bar labels and a textual summary, with
+  an explicit empty state when no role has any users).
+- **New "Recent activity" section**: shows the five most recent audit
+  entries already fetched for the stat, reusing the shared
+  `audit.actions.*` labels and the same UTC date formatting as the audit
+  page, plus a link to the audit log.
+- **New "Quick actions" card**: buttons navigating to the existing
+  management screens (Permission Matrix, Roles, Rule Builder, Source
+  Attribution, Audit Log, Settings) via the app's existing SPA routes.
+
+## [1.1.8] - 2026-10-18
+
+### Fixed
+
+- **Matrix bulk-save result messages**: `matrix.partialSave` and
+  `matrix.nothingApplied` now use i18next interpolation (`{{applied}}`,
+  `{{refused}}`, `{{skipped}}`), so the UI shows the real operation counts
+  instead of the literal `{applied}` / `{refused}` / `{skipped}` placeholder
+  text that leaked through in both the Persian and English interfaces.
+- **Missing rule-form message**: added `rules.conditionErrors.metaKeyRequired`
+  to both locales. An empty user-metadata key in a rule condition now shows a
+  proper field-adjacent message instead of the raw internal translation key.
+- **Missing audit action labels**: added `audit.actions.update_role_caps`,
+  `audit.actions.delete_rule`, and `audit.actions.reconcile_item_removed`.
+  Audit log rows for these events previously displayed the raw internal
+  action codes to the administrator.
+- **Missing attribution label**: `manual_override` rows in the Source
+  Attribution table now display "اصلاح دستی مدیر" / "Manual override"
+  instead of the raw resolver token.
+
+### Changed
+
+- The admin-menu label now uses the same translatable Persian string as the
+  page title, unifying the plugin's Persian-default navigation (the
+  hardcoded English "Roles Management" label was removed).
+- `languages/advanced-role-manager.pot` was regenerated against the updated
+  PHP source (61 msgids / 79 call sites; the `Roles Management` msgid was
+  merged away) with `Project-Id-Version: Advanced Role Manager 1.1.8`.
+
+### Tests
+
+- New `tests/phpunit/TranslationContractsTest.php` (10 tests / 433
+  assertions) locks in the translation contracts: FA/EN key parity, i18next
+  `{{...}}` interpolation grammar (no single-brace tokens), presence of all
+  keys added in this release, consumer-side wiring in the UI sources, and
+  consistency of the authoritative version declarations.
+- Full suite: **294 tests / 1651 assertions, all green**.
+
+## [1.1.7] - 2026-10-18
+
+### Security — trusted ownership registry and fail-closed write gates
+
+- A persistent ownership registry (`arm_owned_roles`) records exactly the
+  roles this plugin creates, at creation time; ownership is never inferred
+  from baseline rows, `is_core` flags, display names, labels, or naming
+  patterns; corrupted or unknown registry state fails closed.
+- Every role/capability write path the plugin exposes (create, rename,
+  capability replacement, matrix edits, delete, rollback) now requires
+  proven ownership and refuses unowned roles server-side
+  (HTTP 403 `arm_not_role_owner`).
+- Administrator-role protections are extended to every rollback path
+  (capability restore, role re-creation, state replay).
+
+### Fixed
+
+- **Role creation hardening**: the raw role key is validated against the
+  identifier contract instead of being silently rewritten; `add_role()`'s
+  return value is treated as the creation proof (semantics verified against
+  WordPress 5.8–7.1.3 source), so a pre-existing or concurrently created
+  role is never adopted, ownership is registered only after the role verifiably
+  exists, and a registry-persistence failure rolls the just-created role
+  back with a 500 `arm_role_registration_failed` response; a role that
+  already exists answers 409 `arm_role_exists` without ownership writes or
+  audit events; the `create_role` audit event is recorded only on complete
+  success.
+- **Scheduled lifecycle containment**: the post-upgrade reconciliation, the
+  daily reconciliation (via a new dedicated cron callback) and the retention
+  cleanup catch exceptions at their cron boundaries, write one diagnostic
+  log line and never report success; retry is delegated to the next
+  scheduled run (documented limitation — no retry machinery was added);
+  synchronous exception propagation from `reconcile_all()` for internal
+  callers is preserved.
+- **Evidence-first removal**: when a tracked role/capability disappears
+  from WordPress state, the removal audit event is written before the
+  attribution row is deleted; a failed audit insert preserves the row for
+  retry; removal deduplication is scoped to the row instance, so a
+  re-created item that disappears again produces its own removal event
+  while retries of the same row never duplicate events.
+- Healthy-path schema verification now probes required table columns in
+  addition to table existence; recovery remains additive-only via `dbDelta`.
+- The attribution matrix empty-state payload is consistently shaped for the
+  frontend (crash path removed); the rules list tolerates storage failure;
+  the audit page renders an error state with a retry affordance instead of
+  a blank screen.
+- **Manual provenance completion**: the "add baseline entry" workflow is
+  wired end-to-end; free-text source labels are validated and rejected
+  (HTTP 400) rather than silently rewritten into a stable identity; rows
+  whose only evidence is an unresolved backtrace caller no longer claim
+  `unknown/high` confidence — they resolve to an honest null.
+- The core canonical role/capability template was aligned with the
+  WordPress core role-creation chain of the verified WordPress version
+  (`unfiltered_upload` restored for the administrator role; the stale
+  `assign_categories` grant removed).
+- Uninstall hygiene: the ownership registry and schema-error options are
+  removed in both the single-site and multisite uninstall branches; roles
+  and capabilities remain untouched.
+
+### Added
+
+- `languages/advanced-role-manager.pot` — translation template covering the
+  PHP text domain (Persian msgids, the product's default language; the
+  React interface ships its own bundled `fa`/`en` resources and is not part
+  of the WordPress translation pipeline). Persian remains the default
+  language of this release; the English resource is preserved.
+
+### Tests
+
+- Full PHPUnit suite: **284 tests, 1218 assertions — green** (hermetic
+  in-memory doubles; no shared-site or database interaction).
+
+## [1.1.6] - 2026-10-18
+
+### Fixed — Attribution accuracy: baseline membership no longer claims "WordPress Core" provenance
+
+After deploying v1.1.5, the attribution matrix showed virtually all roles
+as `WordPress Core / Medium` — including third-party ones. Root cause
+(verified in source): the v1.1.5 baseline self-heal captured the baseline
+on an ESTABLISHED site (plugins had already registered their roles), and
+`reconcile_all()` treated **baseline membership** as evidence that
+WordPress core created the item — conflating three distinct concepts:
+
+1. **Current role state** — the role exists in `wp_roles()` now (no
+   creator information in the registry; the API never records who
+   registered a role).
+2. **Baseline presence** — the item existed at capture time (a state
+   snapshot, by design: `capture_initial_baseline()` marks everything
+   present as part of the recorded state).
+3. **Creation provenance** — who actually registered the role (what this
+   feature must answer).
+
+A baseline cannot answer 3 from data about 2. The corrected rule
+(`AttributionResolver::layer3_evidence()`): a role/capability is
+classified `core` / `medium` **only** when BOTH
+
+- the item is in the canonical WordPress-core sets (the five default
+  roles, plus each role's fixed default capability template — the only
+  reliable core footprint in the WordPress registry), **and**
+- the relevant baseline entries exist (the item predates the baseline,
+  consistent with core-supplied state).
+
+Suggestive role names prove nothing; plugin ownership is never guessed
+from names; everything else stays honestly `unknown` / `low`.
+
+#### Corrections and protections
+
+- **v1.1.5-era wrong claims are corrected**: rows whose ONLY evidence is
+  the Layer-3 pass (no manual override, no Layer 1/2 record) and whose
+  stored claim deviates from the cross-joined evidence (e.g. a
+  third-party role classified `core` from baseline-only semantics) are
+  deterministically rewritten to the evidence state, with the row id and
+  identity preserved and a diagnostic noting the exact re-classification.
+  Rows carrying Manual-override or Layer 1/2 evidence are irrevocably
+  protected from this path.
+- **Ranking kept**: knowledge-free rows (`unknown`) upgrade through the
+  ordinary, ranking-aware upsert; nothing valid is downgraded by weaker
+  evidence; a prior `core` classification is not merely "preserved" when
+  its only basis was the discarded state/provenance conflation.
+- **Idempotence**: equal evidence ⇒ no write at all; repeated passes are
+  byte-identical on the stored rows.
+- **Documented limitation**: for roles predating tracking and outside
+  the canonical sets, the original creator cannot be recovered from the
+  data WordPress stores — the manual override panel is the place to
+  record actually known provenance; the plugin deliberately reports
+  `unknown` instead of asserting an unprovable `core` origin.
+
+#### Tests
+
+Twelve new PHPUnit tests (`AttributionEvidenceTest`): canonical core
+role/pair classification; no core from baseline presence alone; Layer-2
+provenance survival; unproven roles stay unknown (incl. post-baseline
+roles); canonical-name-without-baseline is insufficient; upgrades use
+cross-joined evidence; unsupported Layer-3 core claims corrected while
+Layer-1 records are untouchable; manual overrides survive; baseline
+capture manufactures no provenance; idempotent repeated passes; REST
+values match backend evaluation; capability (cap, role) pairs follow the
+same rule. Full suite: **165 tests / 560 assertions — green**.
+
+No schema change required; `arm_db_version` (1.1.2) unchanged.
+
+## [1.1.5] - 2026-10-18
+
+### Fixed — Core Baseline "missing" and every role resolved as unknown / low confidence
+
+On the live site the manual baseline panel reported the core baseline as
+absent and every role resolved to an "unknown" source with "low"
+confidence. Root cause (verified in source, one data-state chain):
+
+1. `arm_baseline_captured` was set on the first (pre-1.1.3) activation —
+   which ran BEFORE guarded schema verification existed, so the capture
+   could land nowhere while the flag claimed success.
+2. Because the flag blocks every later capture, no activation re-captured,
+   and verified schema recovery repairs tables only — leaving
+   `wp_arm_core_baseline` permanently empty behind a "captured" flag.
+3. Reconciliation seeds attribution strictly from Layer-3 baseline
+   evidence: with an empty baseline every role/capability was seeded
+   `unknown`/`low` — and reconciliation skipped existing rows, so those
+   knowledge-free results were frozen forever, even across daily crons
+   and manual rebuilds. The manual editing page honestly reported the
+   empty baseline (UI behavior correct; the defect was data state).
+
+#### Fixes (two isolated changes)
+
+- **Baseline self-heal** (`CoreBaselineReference::maybe_recover_baseline()`):
+  fires ONLY when the stale flag exists AND the baseline table exists AND
+  is completely empty AND roles are registered; uses the canonical capture
+  service and its documented semantics; never overwrites or extends an
+  existing (even partial) baseline; the flag is refreshed ONLY after rows
+  are verified to have landed; zero-row outcomes leave the state
+  diagnosable instead of "successful". Invoked from verified recovery
+  passes and the explicit admin reconcile action only — never an extra
+  capture probe on ordinary page loads.
+- **Sticky-row re-evaluation** (`AttributionResolver::reconcile_all()`):
+  rows previously seeded from an empty baseline (`source_type = 'unknown'`,
+  `layer3_baseline`, no manual override) are re-evaluated against the
+  CURRENT baseline through the ordinary upsert path — evidence-based
+  upgrades to `core`/`medium`; genuinely-unknown items stay honestly
+  unknown (`medium` never downgrades, manual overrides and Layer 1/2 rows
+  are never touched, nothing is fabricated).
+- **Robustness**: `upsert_attribution` no longer emits an undefined-key
+  notice when a minimal/legacy row lacks the override-flag column value.
+
+#### Tests
+
+Six new PHPUnit tests (`BaselineRecoveryTest`): stale-flag + empty-baseline
+self-heal with drifted `arm_db_version` (incl. idempotence), an existing
+baseline never being overwritten, sticky-row re-evaluation with honest
+unknown retention, override/Layer-2 protection, flag honesty on a zero-row
+capture outcome, and per-item diagnosability of partial capture failures.
+Full suite counts are reported in the validation run.
+
+No database schema change was required, so `arm_db_version` (schema
+1.1.2) is unchanged; recovery remains probe-driven.
+
+## [1.1.4] - 2026-10-18
+
+### Fixed — Composite index creation failed with "Specified key was too long; max key length is 1000 bytes"
+
+The live MySQL engine enforces a **1000-byte composite-index limit** with
+`utf8mb4` (4 bytes per character). The previous schema keys cost
+`(20 + 191 + 191) × 4 = 1608 bytes`, so `dbDelta()` could never create
+`wp_arm_core_baseline` (`KEY item_lookup (item_type, item_key, role_key)`) or
+`wp_arm_source_attribution` (`UNIQUE KEY item_unique (item_type, item_key, role_key)`),
+no matter how many times the v1.1.3 recovery reran it.
+
+#### New index design (schema version 1.1.1)
+
+- **Non-unique lookup keys shrink to prefix form inside an 880-byte budget:**
+  `item_type(20) + item_key(150) + role_key(50) = 220 chars × 4 = 880 bytes`.
+  Stored columns stay `VARCHAR(191)` — **all full values continue to be
+  stored and compared in full**; the prefixes only prune candidate rows
+  (exact WHERE-equality is evaluated against the whole columns, so shorter
+  index prefixes can never change query results — only trim the engine's
+  candidate scan).
+- **Uniqueness replaced by a lossless deterministic hash:**
+  new `item_hash CHAR(32)` column (`Database::item_hash()` — MD5 hex of
+  `item_type | item_key | role_key` with an explicit sentinel for `NULL`
+  role keys). At 128 bytes it fits far inside the 1000-byte limit and holds
+  the **full original identity**, so no information is discarded. The
+  engine `UNIQUE KEY item_identity (item_hash)` therefore enforces
+  exactly the same row-uniqueness guarantee as before — not a lossy
+  prefix-uniqueness approximation. Hash collisions do not affect lookup
+  correctness because the resolver verifies full values
+  (`item_type + item_key + role_key`) after locating a candidate row by
+  hash. `NULL role_key` handling is intentionally TIGHTENED: the old
+  engine `UNIQUE` treated `NULL` values as distinct, so two otherwise
+  identical `role_key = NULL` rows were technically tolerated by the
+  engine — a state the resolver's upsert path never produced, and one
+  that would make any single-row hash lookup ambiguous. Under the hash
+  design two rows with the same `(item_type, item_key, NULL)` identity
+  compute the same `item_hash`, so the engine accepts exactly ONE
+  canonical row per full identity (returned by the resolver's upsert
+  convergence and covered by regression tests).
+- **Rejected inserts are never silent (final-review hardening):** the
+  writes into `arm_source_attribution` go through
+  `insert_attribution_row()`, which checks the wpdb result. If the engine
+  rejects the write (hash collision, duplicate, or transient failure),
+  the row is re-located by FULL stored values — never by hash — and
+  either self-healed in place (payload overlay + stale-hash repair on the
+  existing row id) or reported to the PHP error log with the exact
+  identity and hash. A rejected write can no longer silently disappear,
+  and a hash collision can never attach one item's attribution to another
+  item's row.
+- **Fixed a wpdb format misalignment introduced with the `item_hash`
+  payload append** (`force_override_attribution`): the insert's format
+  list had 9 entries for 10 data keys; wpdb consumes format lists
+  positionally (`wpdb::process_field_formats()` does `array_shift()`), so
+  `item_key` was formatted with `%d` — a real engine would have stored
+  the integer cast of the item key, silently corrupting the identity row.
+  The list is now aligned 1:1 with the row keys, and the test double
+  enforces the count match so future misalignments fail loudly.
+- **Full-value correctness retained:** queries continue to reference
+  `item_type`, `item_key` and `role_key` directly; `item_hash` only
+  participates in the uniqueness constraint and in the stitching of hash
+  lookups back to their original rows.
+
+#### Non-destructive migration for existing installs
+
+`ensure_schema()` now, in order, and idempotently:
+
+1. Adds the `item_hash CHAR(32) NOT NULL` column via `ALTER TABLE` if it is
+   missing.
+2. Backfills every existing row's `item_hash` from the very values already
+   stored in that row (`item_type | item_key | role_key`) — no data is
+   rewritten, only the new column is computed.
+3. Adds the `UNIQUE KEY item_identity (item_hash)` index **only after** the
+   backfill has made every row's hash non-zero, and only if the index does
+   not already exist.
+
+Nothing is dropped, truncated, or recreated; an install whose tables were
+already recreated is migrated in place.
+
+#### Post-implementation live-incident fix (schema version 1.1.2)
+
+A live v1.1.4-era site exposed a second defect in the shipped schema: the
+CREATE TABLE statement for `wp_arm_source_attribution` had accidentally
+dropped the `source_type` column in the 1.1.1 DDL rewrite, while
+`REQUIRED_COLUMNS` and every resolver write (upsert / seed / manual
+override) still required it and the matrix/REST output still read it —
+resulting in the reported recovery failure
+`missing_columns:source_attribution:source_type` with an empty
+`mysql_error` (dbDelta succeeded; only the post-verification caught the
+DDL/verifier drift).
+
+- The column is declared again in the DDL (`source_type VARCHAR(20)
+  NOT NULL`, matching the pre-1.1.4 historical definition); dbDelta adds
+  it on existing tables, so the fix is additive and idempotent and no
+  existing column, value, or row is touched.
+- The live `arm_db_version` drift (`1.2.0`, never written by any code in
+  this repo) is proven inert: `maybe_upgrade()` compares with strict
+  `!==` and the actual gate is the physical SHOW TABLES/SHOW COLUMNS
+  probe, so any drifted value fires exactly one verified repair, after
+  which the option is written as the current code constant. The version
+  is never changed merely to make verification pass.
+- Two new regression tests: a DDL/REQUIRED_COLUMNS lock-step guard that
+  parses the executed CREATE statements (this failure class is
+  impossible to reintroduce silently), and the exact live-scenario
+  recovery (table with `item_hash` but no `source_type`, stored version
+  `1.2.0`, one surviving row, version advanced to the code constant only
+  after verification).
+
+#### Tests
+
+Nine new PHPUnit tests (`SchemaIndexLimitTest`), plus four final-review
+regression tests in the same file:
+
+- The legacy wide keys demonstrably exceed the 1000-byte engine limit and
+  fail on the modeled engine (reproducing the exact live error).
+- Every key/`UNIQUE KEY` in every current schema statement costs ≤ 1000
+  bytes on `utf8mb4` — the budget is asserted per statement, not per table.
+- The two originally-failing tables create successfully on the modeled
+  1000-byte-capped engine.
+- Engine-level uniqueness is enforced (duplicate `item_hash` rows
+  rejected).
+- `NULL `role_key`` rows and role-keyed rows coexist under one unique
+  index without violating either guarantee.
+- Hash collision between two distinct identities does not produce a wrong
+  attribution: full-value verification after the hash lookup intercepts
+  the mismatch.
+- A legacy wide-schema install migrates forward without losing rows.
+- `arm_db_version` does **not** advance if the repaired state fails
+  verification (fail-loudly, retry-capable, per v1.1.3 semantics).
+- Force-override insert formats are positionally aligned with the row
+  keys (`item_key` is `%s`, `is_manually_overridden` is `%d`) — the
+  misalignment that would have integer-cast `item_key` on real engines.
+- Two identical `role_key = NULL` identities converge on one canonical
+  row through the resolver path (one insert, one id-based update) with
+  the legacy distinct-NULL engine behavior traced in the test docblock.
+- A rejected attribution write (modeled hash collision) is logged with
+  the full identity + hash and neither stored nor misattributed.
+- A rejected insert over a stale/empty-hash row of the same identity is
+  self-healed in place (payload overlay + hash repair, no duplicate).
+
+Full PHPUnit suite: **145 tests / 419 assertions — green** (132
+pre-existing + 13 new).
+
+## [1.1.3] - 2026-10-17
