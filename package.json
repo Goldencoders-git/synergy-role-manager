@@ -1,4 +1,5 @@
 {
+    "name": "synergy-role-manager",
     "devDependencies": {
         "@babel/core": "^7.29",
         "@babel/plugin-syntax-jsx": "^7.28.6",
@@ -43,11 +44,16 @@
         "cypress:open": "cypress open",
         "test:php": "php vendor\\phpunit\\phpunit\\phpunit --configuration phpunit.xml --do-not-cache-result",
         "test:e2e": "node cypress/run-e2e-with-proxy-bypass.js",
+        "test:e2e:chrome": "node cypress/run-e2e-with-proxy-bypass.js --browser chrome",
+        "test:e2e:chrome:headed": "node cypress/run-e2e-with-proxy-bypass.js --browser chrome --headed",
         "test:e2e:open": "cypress open --e2e",
         "test:component": "cypress run --component",
+        "test:component:chrome": "cypress run --component --browser chrome",
         "test:component:open": "cypress open --component",
         "test:cypress": "npm run test:component && npm run test:e2e",
-        "test": "npm run test:php && npm run test:component && npm run test:e2e"
+        "test:chrome": "npm run test:php && npm run test:component:chrome && npm run test:e2e:chrome:headed",
+        "test:all": "npm run test:php && npm run test:component && npm run test:e2e",
+        "package:publish": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1"
     },
     "dependencies": {
         "@base-ui/react": "^1.1.0",

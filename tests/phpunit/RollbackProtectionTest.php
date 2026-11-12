@@ -13,24 +13,24 @@
  * (a half-applied rollback is worse than none) and documented in the
  * RollbackService docblock.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Audit\RollbackService;
+use SynergyRoleManager\Audit\RollbackService;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/RollbackService.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/RollbackService.php';
 
 class RollbackProtectionTest extends TestCase {
 
 	protected function setUp(): void {
 		test_reset();
-		$GLOBALS['wpdb'] = new \ARM_TestWPDB();
+		$GLOBALS['wpdb'] = new \ARMTests\ARMTestWPDB();
 	}
 
 	private function apply_state( string $action_type, string $object_type, string $object_key, $before_state ): array {
@@ -129,12 +129,12 @@ class RollbackProtectionTest extends TestCase {
 	 * only ownership evidence, so the seed is part of the scenario).
 	 */
 	public function test_non_protected_rollback_still_restores_state(): void {
-		require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
+		require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
 		$GLOBALS['arm_test_roles']['editor'] = array(
 			'name'         => 'editor',
 			'capabilities' => array( 'edit_posts' => true, 'manage_categories' => true ),
 		);
-		\AdvancedRoleManager\Core\OwnedRoleRegistry::register( 'editor' );
+		\SynergyRoleManager\Core\OwnedRoleRegistry::register( 'editor' );
 
 		// Revoke rollback: the cap was absent before the change → removed.
 		$result = $this->apply_state( 'remove_capability', 'capability', 'manage_categories', array(
@@ -163,9 +163,9 @@ class RollbackProtectionTest extends TestCase {
 	 * ONLY when the registry proves ARM ownership; register before the call.
 	 */
 	public function test_non_protected_role_creation_rollback_round_trip(): void {
-		require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
+		require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
 		add_role( 'vendor_admin', 'Vendor Admin', array( 'read' => true ) );
-		\AdvancedRoleManager\Core\OwnedRoleRegistry::register( 'vendor_admin', 'Vendor Admin' );
+		\SynergyRoleManager\Core\OwnedRoleRegistry::register( 'vendor_admin', 'Vendor Admin' );
 
 		$result = $this->apply_state( 'create_role', 'role', 'vendor_admin', array(
 			'display_name' => 'Vendor Admin',
@@ -175,7 +175,7 @@ class RollbackProtectionTest extends TestCase {
 		$this->assertTrue( (bool) $result['success'] );
 		$this->assertArrayNotHasKey( 'vendor_admin', $GLOBALS['arm_test_roles'], 'A created ARM-owned role is removed by its rollback.' );
 		// The removal also releases the ownership record (registry mirrors reality).
-		$this->assertFalse( \AdvancedRoleManager\Core\OwnedRoleRegistry::owns( 'vendor_admin' ) );
-		$this->assertTrue( \AdvancedRoleManager\Core\OwnedRoleRegistry::was_owned( 'vendor_admin' ) );
+		$this->assertFalse( \SynergyRoleManager\Core\OwnedRoleRegistry::owns( 'vendor_admin' ) );
+		$this->assertTrue( \SynergyRoleManager\Core\OwnedRoleRegistry::was_owned( 'vendor_admin' ) );
 	}
 }

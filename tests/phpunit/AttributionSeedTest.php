@@ -15,21 +15,21 @@
  *  - AttributionController::list_attribution() must surface the self-heal
  *    on its REST read path.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\Activator;
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Core\Activator;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Tracking\AttributionResolver;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class AttributionSeedTest extends TestCase {
 
@@ -44,7 +44,7 @@ class AttributionSeedTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = [];
 		$GLOBALS['arm_test_wp_roles']       = [];
 		$GLOBALS['arm_test_options']        = [];
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**
@@ -204,7 +204,7 @@ class AttributionSeedTest extends TestCase {
 		$this->assertFalse( \get_option( 'arm_baseline_captured' ) );
 
 		// Run the OLD activation behavior by hand: baseline only.
-		\AdvancedRoleManager\Tracking\CoreBaselineReference::capture_initial_baseline();
+		\SynergyRoleManager\Tracking\CoreBaselineReference::capture_initial_baseline();
 		\update_option( 'arm_baseline_captured', gmdate( 'Y-m-d H:i:s' ) );
 		$this->assertCount( 0, $this->attributions(), 'Legacy activation left the attribution table empty.' );
 

@@ -7,8 +7,8 @@
 // If you ever rename the plugin's admin page slug or REST namespace, update
 // these two constants to match.
 // ---------------------------------------------------------------------------
-const PLUGIN_ADMIN_SLUG = 'admin.php?page=advanced-role-manager';
-const REST_NAMESPACE = 'advanced-role-manager/v1';
+const PLUGIN_ADMIN_SLUG = 'admin.php?page=synergy-role-manager';
+const REST_NAMESPACE = 'synergy-role-manager/v1';
 
 // ---------------------------------------------------------------------------
 // loginAsAdmin: logs into wp-admin once per spec run and caches the
@@ -59,6 +59,16 @@ Cypress.Commands.add('loginAsAdmin', () => {
 				}).then((response) => {
 					expect(response.body).not.to.include('id="loginform"');
 				});
+				// cy.request({
+				// 	url: `http://projects.test/wp-admin/${PLUGIN_ADMIN_SLUG}`,
+				// 	failOnStatusCode: false,
+				// 	followRedirect: false,
+				// }).then((response) => {
+				// 	cy.log(`SESSION CHECK STATUS: ${response.status}`);
+				// 	cy.log(`SESSION CHECK LOCATION: ${response.headers.location || 'none'}`);
+				// 	cy.log(`SESSION CHECK CONTENT-TYPE: ${response.headers['content-type'] || 'none'}`);
+				// 	cy.log(`SESSION CHECK BODY: ${String(response.body).slice(0, 500)}`);
+				// });
 			},
 		}
 	);

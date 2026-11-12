@@ -6,7 +6,7 @@
  * double we only need dbDelta() to exist as a no-op that pretends the DDL
  * succeeded. Activator::activate() calls it via Database::create_tables().
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 // phpcs:ignoreFile

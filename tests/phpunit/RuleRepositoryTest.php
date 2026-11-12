@@ -3,17 +3,17 @@
  * Unit tests for the RuleRepository validation layer: identifier rules,
  * condition validation, and boolean normalization contract.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rules\RuleRepository;
+use SynergyRoleManager\Rules\RuleRepository;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
 
 class RuleRepositoryTest extends TestCase {
 

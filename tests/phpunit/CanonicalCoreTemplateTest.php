@@ -23,15 +23,15 @@
  * when the plugin's constants drift again — the suite must force a fresh
  * verification instead of silently mis-attributing rows.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Tracking\AttributionResolver;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
 
 class CanonicalCoreTemplateTest extends TestCase {
 

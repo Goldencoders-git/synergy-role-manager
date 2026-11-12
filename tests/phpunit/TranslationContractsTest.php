@@ -14,7 +14,7 @@
  *
  * All assertions are pure file reads — no database, no network, no runtime.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
@@ -152,7 +152,7 @@ class TranslationContractsTest extends TestCase {
 	}
 
 	public function testAdminMenuUsesTranslatableLabelsWithoutHardcodedEnglish(): void {
-		$src = self::read( 'includes/Admin/AdminMenu.php' );
+		$src = self::read( 'src/Admin/AdminMenu.php' );
 
 		$this->assertStringNotContainsString(
 			'Roles Management',
@@ -166,13 +166,13 @@ class TranslationContractsTest extends TestCase {
 		);
 		$this->assertSame(
 			2,
-			substr_count( $src, ", 'advanced-role-manager' )," ),
+			substr_count( $src, ", 'synergy-role-manager' )," ),
 			'both __() calls must use the plugin text domain'
 		);
 	}
 
 	public function testAuthoritativeVersionDeclarationsMatch(): void {
-		$plugin = self::read( 'advanced-role-manager.php' );
+		$plugin = self::read( 'synergy-role-manager.php' );
 		$readme = self::read( 'readme.txt' );
 
 		$this->assertStringContainsString( "define( 'ARM_VERSION', '1.1.13' )", $plugin );

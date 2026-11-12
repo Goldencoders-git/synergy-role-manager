@@ -16,7 +16,7 @@
  * textually instead, which proves presence, path placement, and the
  * "no role/capability mutation" boundary.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;

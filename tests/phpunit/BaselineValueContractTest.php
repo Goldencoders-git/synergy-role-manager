@@ -16,21 +16,21 @@
  * payload the REST layer serializes, so the types asserted are the types the
  * JavaScript UI receives.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Rest\AttributionController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RestServer.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class BaselineValueContractTest extends TestCase {
 
@@ -41,7 +41,7 @@ class BaselineValueContractTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**
@@ -91,7 +91,7 @@ class BaselineValueContractTest extends TestCase {
 	 * UI consumer contract. Under the old code every decoded value here was
 	 * the string "0", i.e. truthy in JavaScript.
 	 *
-	 * @covers \AdvancedRoleManager\Rest\AttributionController::list_baseline
+	 * @covers \SynergyRoleManager\Rest\AttributionController::list_baseline
 	 */
 	public function test_discovered_zero_flags_serialize_as_json_numbers_not_numeric_strings(): void {
 		$this->seed_string_row( 'capability', 'edit_posts', '0', '0', null );
@@ -183,6 +183,6 @@ class BaselineValueContractTest extends TestCase {
  */
 class CoreBaselineReferenceTestUtil {
 	public static function read_via_repository(): ?array {
-		return \AdvancedRoleManager\Tracking\CoreBaselineReference::get_all_baseline_entries();
+		return \SynergyRoleManager\Tracking\CoreBaselineReference::get_all_baseline_entries();
 	}
 }

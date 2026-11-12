@@ -8,29 +8,29 @@
  * stronger guard ahead of the ownership question. All denials are fail
  * closed and must leave the live role system untouched.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Audit\AuditLogger;
-use AdvancedRoleManager\Audit\RollbackService;
-use AdvancedRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Audit\RollbackService;
+use SynergyRoleManager\Core\OwnedRoleRegistry;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/RollbackService.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/RollbackService.php';
 
 class RollbackOwnershipTest extends TestCase {
 
 	protected function setUp(): void {
 		test_reset();
 		test_default_existing_tables();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR'] = '203.0.113.10';
 	}
 

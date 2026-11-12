@@ -12,15 +12,15 @@
  *  - The repair is idempotent: a second healthy call performs NO work.
  *  - Frontend requests never pay for schema probing (maybe_upgrade).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\Database;
+use SynergyRoleManager\Core\Database;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
 
 class SchemaColumnGuardTest extends TestCase {
 

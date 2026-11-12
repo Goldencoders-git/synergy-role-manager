@@ -1,6 +1,6 @@
 {
-    "name": "advanced-role-manager/plugin",
-    "description": "Advanced Role Manager - WordPress plugin for comprehensive role and capability management",
+    "name": "synergy-role-manager/plugin",
+    "description": "Synergy Role Manager - WordPress plugin for comprehensive role and capability management",
     "type": "wordpress-plugin",
     "license": "GPL-2.0-or-later",
     "require": {
@@ -11,7 +11,7 @@
     },
     "autoload": {
         "psr-4": {
-            "AdvancedRoleManager\\": "includes/"
+            "SynergyRoleManager\\": "src/"
         }
     },
     "autoload-dev": {
@@ -21,7 +21,7 @@
     },
     "scripts": {
         "test": "phpunit --testsuite main",
-        "lint": "for f in $(find includes -name '*.php') advanced-role-manager.php uninstall.php; do php -l \"$f\" || exit 1; done"
+        "lint": "for f in $(find src -name '*.php') synergy-role-manager.php uninstall.php; do php -l \\\"$f\\\" || exit 1; done"
     },
     "config": {
         "optimize-autoloader": true

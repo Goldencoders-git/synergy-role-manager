@@ -5,19 +5,19 @@
  * primitive/meta capability boundaries, that malformed conditions fail
  * safe, and that protected capabilities cannot be targeted.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rules\RuleEngine;
-use AdvancedRoleManager\Rules\RuleRepository;
+use SynergyRoleManager\Rules\RuleEngine;
+use SynergyRoleManager\Rules\RuleRepository;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleEngine.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleEngine.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
 
 class RuleEngineTest extends TestCase {
 

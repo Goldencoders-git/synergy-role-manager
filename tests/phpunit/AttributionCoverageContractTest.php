@@ -15,23 +15,23 @@
  *  - Honest on failure: a failed fill is logged; the endpoint still serves
  *    the current rows and never fabricates the missing ones.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Rest\AttributionController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RestServer.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class AttributionCoverageContractTest extends TestCase {
 
@@ -42,7 +42,7 @@ class AttributionCoverageContractTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']      = array();
 		$GLOBALS['arm_test_options']          = array();
 		$GLOBALS['arm_test_role_user_counts'] = array();
-		$GLOBALS['wpdb']                      = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                      = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR']    = '203.0.113.10';
 	}
 
@@ -76,7 +76,7 @@ class AttributionCoverageContractTest extends TestCase {
 			'item_type'               => 'role',
 			'item_key'                => 'editor',
 			'role_key'                => null,
-			'item_hash'               => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+			'item_hash'               => \SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 			'source_type'             => 'core',
 			'source_name'             => 'core',
 			'confidence'              => 'medium',
@@ -138,7 +138,7 @@ class AttributionCoverageContractTest extends TestCase {
 			'item_type'               => 'role',
 			'item_key'                => 'partner_editor',
 			'role_key'                => null,
-			'item_hash'               => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'partner_editor', null ),
+			'item_hash'               => \SynergyRoleManager\Core\Database::item_hash( 'role', 'partner_editor', null ),
 			'source_type'             => 'plugin',
 			'source_name'             => 'plugin:acme',
 			'confidence'              => 'high',

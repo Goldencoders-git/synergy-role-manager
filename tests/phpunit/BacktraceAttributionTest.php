@@ -14,19 +14,19 @@
  * and even a future caller passing an unrecognized label cannot produce a
  * high-confidence unknown row (recognized-label gate).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Tracking\AttributionResolver;
-use AdvancedRoleManager\Tracking\BacktraceTracker;
+use SynergyRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Tracking\BacktraceTracker;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/BacktraceTracker.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/BacktraceTracker.php';
 
 class BacktraceAttributionTest extends TestCase {
 
@@ -37,7 +37,7 @@ class BacktraceAttributionTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**

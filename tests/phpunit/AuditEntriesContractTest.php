@@ -7,17 +7,17 @@
  * { items: [], total: 0 } page. Reporting a broken table as "the log is
  * empty" was the exact masquerade this contract is here to prevent.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Audit\AuditLogger;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
 
 class AuditEntriesContractTest extends TestCase {
 

@@ -15,21 +15,21 @@
  *    insert and runs the documented reconciliation after a successful one;
  *    items not currently registered never receive an invented attribution.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Rest\AttributionController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RestServer.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class AttributionRestContractTest extends TestCase {
 
@@ -40,7 +40,7 @@ class AttributionRestContractTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	private function request( array $params ): \WP_REST_Request {
@@ -330,7 +330,7 @@ class AttributionRestContractTest extends TestCase {
 				'item_type' => 'role',
 				'item_key' => 'editor',
 				'role_key' => null,
-				'item_hash' => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+				'item_hash' => \SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 				'source_type' => 'core',
 				'source_name' => 'core',
 				'confidence' => 'medium',
@@ -400,7 +400,7 @@ class AttributionRestContractTest extends TestCase {
 				'item_type' => 'role',
 				'item_key' => 'editor',
 				'role_key' => null,
-				'item_hash' => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+				'item_hash' => \SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 				'source_type' => 'core',
 				'source_name' => 'core',
 				'confidence' => 'medium',

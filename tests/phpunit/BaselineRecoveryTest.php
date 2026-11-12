@@ -18,23 +18,23 @@
  * overrides and higher-evidence layers, and REST serialization of the
  * upgraded values.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\Activator;
-use AdvancedRoleManager\Core\Database;
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Tracking\AttributionResolver;
-use AdvancedRoleManager\Tracking\CoreBaselineReference;
+use SynergyRoleManager\Core\Activator;
+use SynergyRoleManager\Core\Database;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Tracking\CoreBaselineReference;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class BaselineRecoveryTest extends TestCase {
 
@@ -45,7 +45,7 @@ class BaselineRecoveryTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**

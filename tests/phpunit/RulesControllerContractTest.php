@@ -9,20 +9,20 @@
  *   - WP_REST_Response with a 200/201/404 status, or WP_Error carrying the
  *     HTTP status the real REST server would derive (404/400).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\RulesController;
+use SynergyRoleManager\Rest\RulesController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleEngine.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RulesController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleEngine.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RulesController.php';
 
 class RulesControllerContractTest extends TestCase {
 

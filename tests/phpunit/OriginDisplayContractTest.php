@@ -24,28 +24,28 @@
  * The exact localized display copy ("Not registered" / «ثبت نشده») and the
  * component-level display rules are locked in TranslationContractsTest.
  *
- * All tests run on the hermetic ARM_TestWPDB storage — no database, no
+ * All tests run on the hermetic ARMTestWPDB storage — no database, no
  * network, no WordPress lifecycle.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Tracking\AttributionResolver;
-use AdvancedRoleManager\Tracking\CoreBaselineReference;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Tracking\CoreBaselineReference;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RestServer.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class OriginDisplayContractTest extends TestCase {
 
@@ -56,7 +56,7 @@ class OriginDisplayContractTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']      = array();
 		$GLOBALS['arm_test_options']          = array();
 		$GLOBALS['arm_test_role_user_counts'] = array();
-		$GLOBALS['wpdb']                      = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                      = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR']    = '203.0.113.10';
 		$GLOBALS['arm_test_wp_roles']         = array();
 	}
@@ -64,7 +64,7 @@ class OriginDisplayContractTest extends TestCase {
 	// ------------------------------------------------------------- helpers
 
 	private static function hash( string $type, string $key, ?string $role_key ): string {
-		return \AdvancedRoleManager\Core\Database::item_hash( $type, $key, $role_key );
+		return \SynergyRoleManager\Core\Database::item_hash( $type, $key, $role_key );
 	}
 
 	private function find_row( array $rows, string $item_type, string $item_key, ?string $role_key ): ?array {

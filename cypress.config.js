@@ -26,9 +26,9 @@ module.exports = defineConfig({
 			APP_URL: 'http://projects.test',
 			// Base path of the plugin's admin page, as registered in
 			// AdminMenu.php (menu_slug). Update if you changed the slug.
-			pluginAdminSlug: 'admin.php?page=advanced-role-manager',
+			pluginAdminSlug: 'admin.php?page=synergy-role-manager',
 			// REST namespace, must match RestServer::NAMESPACE_V1.
-			restNamespace: 'advanced-role-manager/v1',
+			restNamespace: 'synergy-role-manager/v1',
 		},
 		setupNodeEvents(on, config) {
 			// Reserved for future custom tasks (e.g. direct DB resets between

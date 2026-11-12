@@ -18,25 +18,25 @@
  * ([A-Za-z0-9_-], no dots), so an ARM-created role is always addressable
  * by its own routes.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\RestServer;
+use SynergyRoleManager\Rest\RestServer;
 use PHPUnit\Framework\TestCase;
 
 foreach ( array(
-	'/includes/Rest/RestServer.php',
-	'/includes/Rest/RolesController.php',
-	'/includes/Rest/CapabilitiesController.php',
-	'/includes/Rest/MatrixController.php',
-	'/includes/Rest/AttributionController.php',
-	'/includes/Rest/AuditController.php',
-	'/includes/Rest/RulesController.php',
-	'/includes/Rest/SettingsController.php',
-	'/includes/Audit/AuditLogger.php',
-	'/includes/Tracking/AttributionResolver.php',
+	'/src/Rest/RestServer.php',
+	'/src/Rest/RolesController.php',
+	'/src/Rest/CapabilitiesController.php',
+	'/src/Rest/MatrixController.php',
+	'/src/Rest/AttributionController.php',
+	'/src/Rest/AuditController.php',
+	'/src/Rest/RulesController.php',
+	'/src/Rest/SettingsController.php',
+	'/src/Audit/AuditLogger.php',
+	'/src/Tracking/AttributionResolver.php',
 ) as $rel ) {
 	require_once dirname( __DIR__, 2 ) . $rel;
 }

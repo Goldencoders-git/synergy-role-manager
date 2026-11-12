@@ -11,7 +11,7 @@ import { withProviders, buildTestStore } from './support/withProviders';
  * the production fix has regressed.
  */
 
-const SETTINGS_URL = '/wp-json/advanced-role-manager/v1/settings';
+const SETTINGS_URL = '/wp-json/synergy-role-manager/v1/settings';
 
 function mountSettingsPage() {
 	const store = buildTestStore();

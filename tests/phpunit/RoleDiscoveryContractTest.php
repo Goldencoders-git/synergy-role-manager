@@ -15,28 +15,28 @@
  *    byte-identical: coverage filling must never filter or reorder
  *    discovery by Core status or source labels.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\OwnedRoleRegistry;
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Rest\CapabilitiesController;
-use AdvancedRoleManager\Rest\RolesController;
+use SynergyRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Rest\CapabilitiesController;
+use SynergyRoleManager\Rest\RolesController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RestServer.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RolesController.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/CapabilitiesController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RolesController.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/CapabilitiesController.php';
 
 class RoleDiscoveryContractTest extends TestCase {
 
@@ -48,7 +48,7 @@ class RoleDiscoveryContractTest extends TestCase {
 		$GLOBALS['arm_test_options']          = array();
 		$GLOBALS['arm_test_role_user_counts'] = array();
 		$GLOBALS['arm_test_wp_roles']         = array();
-		$GLOBALS['wpdb']                      = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                      = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR']    = '203.0.113.10';
 
 		$this->seed_mixed_role_landscape();
@@ -80,7 +80,7 @@ class RoleDiscoveryContractTest extends TestCase {
 				'item_type'              => 'role',
 				'item_key'               => 'editor',
 				'role_key'               => null,
-				'item_hash'              => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+				'item_hash'              => \SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 				'source_type'            => 'core',
 				'source_name'            => 'core',
 				'confidence'             => 'medium',
@@ -92,9 +92,9 @@ class RoleDiscoveryContractTest extends TestCase {
 				'item_type'              => 'role',
 				'item_key'               => 'arm_partner',
 				'role_key'               => null,
-				'item_hash'              => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'arm_partner', null ),
+				'item_hash'              => \SynergyRoleManager\Core\Database::item_hash( 'role', 'arm_partner', null ),
 				'source_type'            => 'plugin',
-				'source_name'            => 'plugin:advanced-role-manager',
+				'source_name'            => 'plugin:synergy-role-manager',
 				'confidence'             => 'high',
 				'resolved_by_layer'      => 'layer2_backtrace',
 				'is_manually_overridden' => 0,

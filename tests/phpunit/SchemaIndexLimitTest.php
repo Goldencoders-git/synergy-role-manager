@@ -12,22 +12,22 @@
  * semantics (prefixes prune candidates; the queries still compare the
  * full stored values).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\Activator;
-use AdvancedRoleManager\Core\Database;
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Core\Activator;
+use SynergyRoleManager\Core\Database;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Tracking\AttributionResolver;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class SchemaIndexLimitTest extends TestCase {
 
@@ -61,7 +61,7 @@ class SchemaIndexLimitTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	public function test_legacy_wide_keys_exceed_engine_limit_and_algo_fails(): void {
@@ -209,8 +209,8 @@ class SchemaIndexLimitTest extends TestCase {
 		// Same item key, different (null vs editor) role anchor: MUST both
 		// exist — the hash sentinel preserves this distinction, unlike an
 		// engine that treats NULLs as non-comparable in old UNIQUE indexes.
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', null, 'manual', 'manual' );
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', 'editor', 'manual', 'plugin:editor' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', null, 'manual', 'manual' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', 'editor', 'manual', 'plugin:editor' );
 
 		$hash_null  = Database::item_hash( 'capability', 'read', null );
 		$hash_role  = Database::item_hash( 'capability', 'read', 'editor' );
@@ -359,7 +359,7 @@ class SchemaIndexLimitTest extends TestCase {
 		test_default_existing_tables();
 		test_set_wp_role( 'editor', array( 'read' => true ) );
 
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', 'editor', 'manual', 'plugin:manual-tool' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'capability', 'read', 'editor', 'manual', 'plugin:manual-tool' );
 
 		$entry = null;
 		foreach ( (array) $GLOBALS['arm_test_inserts'] as $insert ) {
@@ -429,8 +429,8 @@ class SchemaIndexLimitTest extends TestCase {
 		// Through the resolver write path: two force-overrides of the SAME
 		// NULL identity converge on one canonical row (one insert, one
 		// id-based update), never a second row.
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'core', 'core' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'core', 'core' );
 
 		$this->assertCount( 1, $GLOBALS['arm_test_attribution_db'], 'Duplicate NULL identities converge instead of colliding into a second row.' );
 		$this->assertSame( 1, $this->attribution_inserts(), 'Exactly one insert: the second write updated the canonical row.' );
@@ -476,7 +476,7 @@ class SchemaIndexLimitTest extends TestCase {
 		ini_set( 'error_log', $log_file );
 
 		try {
-			\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
+			\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
 		} finally {
 			ini_set( 'error_log', $prev_log );
 			$log = (string) file_get_contents( $log_file );
@@ -529,7 +529,7 @@ class SchemaIndexLimitTest extends TestCase {
 
 		$GLOBALS['arm_test_wpdb_fail_next_insert'] = true;
 
-		\AdvancedRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
+		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
 
 		// No duplicate rows: the fallback found the row by FULL identity.
 		$this->assertCount( 1, $GLOBALS['arm_test_attribution_db'], 'The self-heal must not create a second row for the same identity.' );

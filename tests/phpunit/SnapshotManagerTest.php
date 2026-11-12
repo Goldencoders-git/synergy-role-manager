@@ -16,21 +16,21 @@
  *    capabilities and is pinned against exact shapes (the evidence-chain
  *    consumers depend on these keys).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Tracking\SnapshotManager;
+use SynergyRoleManager\Tracking\SnapshotManager;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/SnapshotManager.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/SnapshotManager.php';
 
 class SnapshotManagerTest extends TestCase {
 
@@ -38,7 +38,7 @@ class SnapshotManagerTest extends TestCase {
 		test_reset();
 		test_default_existing_tables();
 		$GLOBALS['arm_test_snapshot_db'] = array();
-		$GLOBALS['wpdb']                 = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                 = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR'] = '203.0.113.10';
 	}
 
@@ -149,8 +149,8 @@ class SnapshotManagerTest extends TestCase {
 	public function test_arm_self_activation_is_never_snapshotted(): void {
 		$GLOBALS['arm_test_wp_roles']['editor'] = array( 'name' => 'Editor', 'capabilities' => array( 'read' => true ) );
 
-		SnapshotManager::before_plugin_activate( 'advanced-role-manager/advanced-role-manager.php', false );
-		SnapshotManager::after_plugin_activate( 'advanced-role-manager/advanced-role-manager.php', false );
+		SnapshotManager::before_plugin_activate( 'synergy-role-manager/synergy-role-manager.php', false );
+		SnapshotManager::after_plugin_activate( 'synergy-role-manager/synergy-role-manager.php', false );
 
 		$this->assertSame( array(), (array) $GLOBALS['arm_test_snapshot_db'], 'ARM itself never produces snapshot rows.' );
 		$this->assertSame( array(), (array) $GLOBALS['arm_test_transients'], 'And no pending transient is stashed either.' );

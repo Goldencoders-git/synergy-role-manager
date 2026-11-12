@@ -13,23 +13,23 @@
  *  - services and the REST layer distinguish healthy-empty from
  *    storage-unavailable.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\Activator;
-use AdvancedRoleManager\Core\Database;
-use AdvancedRoleManager\Rest\AttributionController;
-use AdvancedRoleManager\Tracking\AttributionResolver;
-use AdvancedRoleManager\Tracking\CoreBaselineReference;
+use SynergyRoleManager\Core\Activator;
+use SynergyRoleManager\Core\Database;
+use SynergyRoleManager\Rest\AttributionController;
+use SynergyRoleManager\Tracking\AttributionResolver;
+use SynergyRoleManager\Tracking\CoreBaselineReference;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Activator.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/CoreBaselineReference.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Tracking/AttributionResolver.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/AttributionController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Activator.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/CoreBaselineReference.php';
+require_once dirname(__DIR__, 2) . '/src/Tracking/AttributionResolver.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 
 class SchemaRecoveryTest extends TestCase {
 
@@ -46,7 +46,7 @@ class SchemaRecoveryTest extends TestCase {
 		$GLOBALS['arm_test_baseline_db']    = array();
 		$GLOBALS['arm_test_wp_roles']       = array();
 		$GLOBALS['arm_test_options']        = array();
-		$GLOBALS['wpdb']                    = new \ARM_TestWPDB();
+		$GLOBALS['wpdb']                    = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**
@@ -464,7 +464,7 @@ class SchemaRecoveryTest extends TestCase {
 				'item_type'              => 'role',
 				'item_key'               => 'editor',
 				'role_key'               => null,
-				'item_hash'              => \AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+				'item_hash'              => \SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 				'source_name'            => 'plugin:woocommerce',
 				'confidence'             => 'high',
 				'resolved_by_layer'      => 'layer2_backtrace',
@@ -477,10 +477,10 @@ class SchemaRecoveryTest extends TestCase {
 		update_option( Database::DB_VERSION_OPTION, '1.2.0' );
 
 		$GLOBALS['arm_test_is_admin'] = true;
-		\AdvancedRoleManager\Core\Database::reset_request_state();
+		\SynergyRoleManager\Core\Database::reset_request_state();
 
 		$this->assertTrue(
-			\AdvancedRoleManager\Core\Database::ensure_schema(),
+			\SynergyRoleManager\Core\Database::ensure_schema(),
 			'Recovery must add the missing column and verify on the live-shaped table.'
 		);
 
@@ -495,7 +495,7 @@ class SchemaRecoveryTest extends TestCase {
 		$this->assertCount( 1, $GLOBALS['arm_test_attribution_db'] );
 		$this->assertSame( 'plugin:woocommerce', $GLOBALS['arm_test_attribution_db'][0]['source_name'] );
 		$this->assertSame(
-			\AdvancedRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
+			\SynergyRoleManager\Core\Database::item_hash( 'role', 'editor', null ),
 			$GLOBALS['arm_test_attribution_db'][0]['item_hash'],
 			'Hash values are untouched by the column addition.'
 		);

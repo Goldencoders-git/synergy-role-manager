@@ -6,18 +6,18 @@
  * never cache the failure as real rule data, and enforce freshly loaded
  * rules again as soon as storage recovers.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rules\RuleEngine;
+use SynergyRoleManager\Rules\RuleEngine;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleEngine.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleEngine.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
 
 class RuleEngineStorageFailureTest extends TestCase {
 
@@ -86,7 +86,7 @@ class RuleEngineStorageFailureTest extends TestCase {
 			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 1, [] );
 		} );
 
-		$this->assertStringContainsString( '[advanced-role-manager] RuleEngine::load_all_active_rules()', $log, 'The storage failure is surfaced in the error log (never silent).' );
+		$this->assertStringContainsString( '[synergy-role-manager] RuleEngine::load_all_active_rules()', $log, 'The storage failure is surfaced in the error log (never silent).' );
 		$this->assertStringContainsString( 'rules storage read failed', $log, 'The log names the failure, not just the component.' );
 
 		$this->assertTrue( $this->read_flag(), 'The degraded state is explicit, not silently swallowed.' );

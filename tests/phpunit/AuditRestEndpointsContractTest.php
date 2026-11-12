@@ -11,31 +11,31 @@
  *  - DATA-005: entries are annotated with a server-computed `rollbackable`
  *    flag so the UI stops offering always-refused rollback actions.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Audit\AuditLogger;
-use AdvancedRoleManager\Rest\AuditController;
+use SynergyRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Rest\AuditController;
 use PHPUnit\Framework\TestCase;
 
 foreach ( array(
-	'/includes/Core/Database.php',
-	'/includes/Core/IpHelper.php',
-	'/includes/Audit/AuditLogger.php',
-	'/includes/Audit/RollbackService.php',
-	'/includes/Core/OwnedRoleRegistry.php',
-	'/includes/Rest/AuditController.php',
-	'/includes/Rest/RestServer.php',
-	'/includes/Rest/CapabilitiesController.php',
-	'/includes/Rest/RolesController.php',
-	'/includes/Rest/MatrixController.php',
-	'/includes/Rest/AttributionController.php',
-	'/includes/Rest/RulesController.php',
-	'/includes/Rest/SettingsController.php',
-	'/includes/Rules/RuleEngine.php',
-	'/includes/Rules/RuleRepository.php',
+	'/src/Core/Database.php',
+	'/src/Core/IpHelper.php',
+	'/src/Audit/AuditLogger.php',
+	'/src/Audit/RollbackService.php',
+	'/src/Core/OwnedRoleRegistry.php',
+	'/src/Rest/AuditController.php',
+	'/src/Rest/RestServer.php',
+	'/src/Rest/CapabilitiesController.php',
+	'/src/Rest/RolesController.php',
+	'/src/Rest/MatrixController.php',
+	'/src/Rest/AttributionController.php',
+	'/src/Rest/RulesController.php',
+	'/src/Rest/SettingsController.php',
+	'/src/Rules/RuleEngine.php',
+	'/src/Rules/RuleRepository.php',
 ) as $rel ) {
 	require_once dirname( __DIR__, 2 ) . $rel;
 }

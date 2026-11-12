@@ -8,7 +8,7 @@
  * WordPress requires this exact filename/location to be picked up
  * automatically - no need to register any hook for it.
  *
- * @package AdvancedRoleManager
+ * @package SynergyRoleManager
  */
 
 // Exit if accessed directly, or if this isn't a genuine uninstall request.

@@ -3,7 +3,7 @@
  * WordPress test shim: global state + constants. Function shims live in
  * bootstrap.php (single definition point to avoid redeclaration).
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 // phpcs:ignoreFile

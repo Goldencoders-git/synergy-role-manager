@@ -10,15 +10,15 @@
  *    such misleading data and expect a fail-closed "not owned").
  *  - Corrupted or inconsistent registry state fails closed.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Core\OwnedRoleRegistry;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/OwnedRoleRegistry.php';
+require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
 
 class OwnedRoleRegistryTest extends TestCase {
 

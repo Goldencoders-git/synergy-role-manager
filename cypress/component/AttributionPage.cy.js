@@ -10,9 +10,9 @@ import { withProviders, buildTestStore } from './support/withProviders';
  * storage state to a distinct UI state instead of staying blank.
  */
 
-const ATTRIBUTION_URL = '/wp-json/advanced-role-manager/v1/attribution';
-const BASELINE_URL = '/wp-json/advanced-role-manager/v1/attribution/baseline';
-const RECONCILE_URL = '/wp-json/advanced-role-manager/v1/attribution/reconcile';
+const ATTRIBUTION_URL = '/wp-json/synergy-role-manager/v1/attribution';
+const BASELINE_URL = '/wp-json/synergy-role-manager/v1/attribution/baseline';
+const RECONCILE_URL = '/wp-json/synergy-role-manager/v1/attribution/reconcile';
 
 function mountAttributionPage() {
 	const store = buildTestStore();

@@ -4,7 +4,7 @@ import i18n from '../i18n';
 const config = window.ARM_CONFIG || {};
 
 const apiClient = axios.create({
-	baseURL: config.restUrl || '/wp-json/advanced-role-manager/v1',
+	baseURL: config.restUrl || '/wp-json/synergy-role-manager/v1',
 	headers: {
 		'X-WP-Nonce': config.nonce || '',
 		'Content-Type': 'application/json',

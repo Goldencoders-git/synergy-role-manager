@@ -16,20 +16,20 @@
  *   - WP_REST_Response/WP_Error with a 200/404/500 status and an array payload
  *   - AuditLogger::log() rows captured by the test wpdb double
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Rest\RulesController;
+use SynergyRoleManager\Rest\RulesController;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/Database.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleRepository.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rules/RuleEngine.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Audit/AuditLogger.php';
-require_once dirname( __DIR__, 2 ) . '/includes/Rest/RulesController.php';
+require_once dirname(__DIR__, 2) . '/src/Core/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleRepository.php';
+require_once dirname(__DIR__, 2) . '/src/Rules/RuleEngine.php';
+require_once dirname(__DIR__, 2) . '/src/Audit/AuditLogger.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/RulesController.php';
 
 class DeleteRuleAuditTest extends TestCase {
 
@@ -57,8 +57,8 @@ class DeleteRuleAuditTest extends TestCase {
 		$GLOBALS['arm_test_rules_db']      = [];
 		$GLOBALS['arm_test_rules_deleted'] = [];
 		$GLOBALS['arm_test_rows_returned'] = null; // get_row result per test
-		// ARM_TestWPDB is defined in the global namespace by bootstrap.php.
-		$GLOBALS['wpdb'] = new \ARM_TestWPDB();
+		// ARMTestWPDB is defined in the global namespace by bootstrap.php.
+		$GLOBALS['wpdb'] = new \ARMTests\ARMTestWPDB();
 	}
 
 	/**

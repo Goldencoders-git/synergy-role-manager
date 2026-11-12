@@ -1,8 +1,8 @@
 ﻿{
-    "plugin":  "advanced-role-manager",
+    "plugin":  "synergy-role-manager",
     "version":  "1.1.13",
-    "created_utc":  "2026-10-24T19:25:11.6487835Z",
-    "archive":  "advanced-role-manager-1.1.13.zip",
-    "archive_size":  463793,
-    "sha256":  "4385FB7115846377E319F5C1730ADA7A56A8ACFBFE042454B393516DF1EA66F4"
+    "created_utc":  "2026-11-12T21:10:34.2253472Z",
+    "archive":  "synergy-role-manager-1.1.13.zip",
+    "archive_size":  463972,
+    "sha256":  "03D1AECCB012B683A80089AF405C267F8989EFF02236CDC1EB05E656F0BCBC5B"
 }

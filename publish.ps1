@@ -14,7 +14,7 @@ $OriginalLocation = Get-Location
 try {
     # 1. Validate source and determine version
 
-    $MainFile = Join-Path $Root 'advanced-role-manager.php'
+    $MainFile = Join-Path $Root 'synergy-role-manager.php'
 
     if (-not (Test-Path -LiteralPath $MainFile -PathType Leaf)) {
         throw "Main plugin file not found: $MainFile"
@@ -42,27 +42,27 @@ try {
 
     $PublishRoot = Join-Path $Root 'publishPackages'
     $VersionRoot = Join-Path $PublishRoot "v$Version"
-    $PluginDir = Join-Path $VersionRoot 'advanced-role-manager'
+    $PluginDir = Join-Path $VersionRoot 'synergy-role-manager'
     $DistDir = Join-Path $PluginDir 'dist'
-    $ZipPath = Join-Path $VersionRoot "advanced-role-manager-$Version.zip"
+    $ZipPath = Join-Path $VersionRoot "synergy-role-manager-$Version.zip"
     $ManifestPath = Join-Path $VersionRoot 'manifest.json'
 
     $RootFiles = @(
-        'advanced-role-manager.php',
+        'synergy-role-manager.php',
         'readme.txt',
         'uninstall.php'
     )
 
     $Directories = @(
-        'includes',
+        'src',
         'languages'
     )
 
     $RequiredSourcePaths = @(
-        'advanced-role-manager.php',
+        'synergy-role-manager.php',
         'readme.txt',
         'uninstall.php',
-        'includes',
+        'src',
         'languages',
         'assets/src/index.js',
         'webpack.config.js',
@@ -252,7 +252,7 @@ try {
         foreach ($File in $StagedFiles) {
             $RelativePath = $File.FullName.Substring($PluginDir.Length)
             $RelativePath = $RelativePath.TrimStart([char[]]@('\', '/'))
-            $EntryPath = 'advanced-role-manager/' + $RelativePath.Replace('\', '/')
+            $EntryPath = 'synergy-role-manager/' + $RelativePath.Replace('\', '/')
 
             if ($EntryPath.Contains('\')) {
                 throw "Invalid ZIP entry path generated: $EntryPath"
@@ -329,7 +329,7 @@ try {
             throw 'ZIP contains backslashes in entry paths.'
         }
 
-        $ExpectedPrefix = 'advanced-role-manager/'
+        $ExpectedPrefix = 'synergy-role-manager/'
 
         $BadEntries = @(
             $Entries | Where-Object {
@@ -360,13 +360,13 @@ try {
         }
 
         $RequiredZipFiles = @(
-            'advanced-role-manager/advanced-role-manager.php',
-            'advanced-role-manager/readme.txt',
-            'advanced-role-manager/uninstall.php',
-            'advanced-role-manager/dist/app.js',
-            'advanced-role-manager/dist/app.css',
-            'advanced-role-manager/dist/app.asset.php',
-            'advanced-role-manager/dist/app.js.LICENSE.txt'
+            'synergy-role-manager/synergy-role-manager.php',
+            'synergy-role-manager/readme.txt',
+            'synergy-role-manager/uninstall.php',
+            'synergy-role-manager/dist/app.js',
+            'synergy-role-manager/dist/app.css',
+            'synergy-role-manager/dist/app.asset.php',
+            'synergy-role-manager/dist/app.js.LICENSE.txt'
         )
 
         foreach ($RequiredEntry in $RequiredZipFiles) {
@@ -385,8 +385,8 @@ try {
         }
 
         $RequiredDirectories = @(
-            'advanced-role-manager/includes/',
-            'advanced-role-manager/languages/'
+            'synergy-role-manager/src/',
+            'synergy-role-manager/languages/'
         )
 
         foreach ($RequiredDirectory in $RequiredDirectories) {
@@ -440,7 +440,7 @@ try {
     $ZipSize = (Get-Item -LiteralPath $ZipPath).Length
 
     $Manifest = [ordered]@{
-        plugin       = 'advanced-role-manager'
+        plugin       = 'synergy-role-manager'
         version      = $Version
         created_utc  = [DateTime]::UtcNow.ToString('o')
         archive      = [System.IO.Path]::GetFileName($ZipPath)

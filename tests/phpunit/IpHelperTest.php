@@ -3,15 +3,15 @@
  * Unit tests for the centralized IpHelper: default REMOTE_ADDR-only trust,
  * trusted-proxy X-Forwarded-For chain walking, and CIDR matching.
  *
- * @package AdvancedRoleManager\Tests
+ * @package SynergyRoleManager\Tests
  */
 
 namespace ARMTests;
 
-use AdvancedRoleManager\Core\IpHelper;
+use SynergyRoleManager\Core\IpHelper;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 2 ) . '/includes/Core/IpHelper.php';
+require_once dirname(__DIR__, 2) . '/src/Core/IpHelper.php';
 
 class IpHelperTest extends TestCase {
 
