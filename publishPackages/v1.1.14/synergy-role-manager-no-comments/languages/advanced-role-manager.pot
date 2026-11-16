@@ -1,0 +1,277 @@
+# Copyright (C) 2026 SynergySystems
+# This file is distributed under the GPL v2 or later license.
+msgid ""
+msgstr ""
+"Project-Id-Version: Advanced Role Manager 1.1.14\n"
+"Report-Msgid-Bugs-To: https://www.helpcompany.ir\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-10-18 20:14+0000\n"
+"X-Generator: Batch-1 one-off PHP extractor (no external tools)\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+#: includes\Rest\MatrixController.php:174
+msgid "%d ردیف شناسهٔ نقش/قابلیت نامعتبر داشت؛ هیچ تغییری اعمال نشد."
+msgstr ""
+
+#: includes\Rest\RulesController.php:115
+msgid "آدرس IP"
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:394
+msgid "آدرس IP نامعتبر «%2$s» در شرط شماره %1$d."
+msgstr ""
+
+#: includes\Rest\RolesController.php:179
+msgid "ایجاد نقش با موفقیت ثبت نشد و تغییرات بازگردانده شد. لطفاً دوباره تلاش کنید."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:39
+msgid "این تغییر قبلاً بازگردانی شده است."
+msgstr ""
+
+#: includes\Rest\RolesController.php:349
+msgid "این نقش به %d کاربر اختصاص داده شده و قابل حذف نیست. ابتدا نقش کاربران را تغییر دهید."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:88 includes\Audit\RollbackService.php:126 includes\Audit\RollbackService.php:202 includes\Audit\RollbackService.php:238 includes\Audit\RollbackService.php:303 includes\Audit\RollbackService.php:338
+msgid "این نقش توسط این افزونه ساخته نشده است؛ بازگردانی تغییر آن مجاز نیست."
+msgstr ""
+
+#: includes\Rest\RolesController.php:214
+msgid "این نقش توسط این افزونه ساخته نشده است؛ تغییر آن مجاز نیست."
+msgstr ""
+
+#: includes\Rest\RolesController.php:362
+msgid "این نقش توسط این افزونه ساخته نشده است؛ حذف آن مجاز نیست."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:121
+msgid "بازسازی منشأ ممکن نیست: جدول‌های پایگاه داده پلاگین در دسترس نیستند. جزئیات در گزینهٔ arm_schema_error و لاگ خطای سرور ثبت شده است؛ دوباره تلاش کنید."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:274
+msgid "بازنویسی baseline ناموفق بود."
+msgstr ""
+
+#: includes\Rest\RulesController.php:110
+msgid "بازه زمانی"
+msgstr ""
+
+#: includes\Audit\RollbackService.php:78 includes\Audit\RollbackService.php:195 includes\Audit\RollbackService.php:296 includes\Audit\RollbackService.php:325
+msgid "بازگردانی تغییرات نقش مدیر کل مجاز نیست."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:203
+msgid "برای قابلیت‌ها، نقش مرتبط الزامی است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:196
+msgid "بروزرسانی قانون در پایگاه داده ناموفق بود."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:166
+msgid "برچسب منشأ دستی الزامی است؛ منشأ ناشناخته با اطمینان بالا ثبت نمی‌شود."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:173 includes\Rest\AttributionController.php:259
+msgid "برچسب منشأ شناخته‌شده نیست. قالب‌های معتبر: core، manual، manual:یادداشت، plugin:اسلاگ، theme:اسلاگ، mu-plugin، mu-plugin:اسلاگ."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:61
+msgid "تغییر با موفقیت بازگردانی شد."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:233
+msgid "ثبت مورد جدید در مرجع پایه ناموفق بود؛ جزئیات در لاگ خطای سرور ثبت شد."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:144
+msgid "جدول مرجع پایه در دسترس نیست و بازیابی خودکار ناموفق بود. جزئیات در گزینهٔ arm_schema_error و لاگ خطای سرور ثبت شده است؛ دوباره تلاش کنید."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:108
+msgid "جدول‌های پایگاه داده پلاگین در دسترس نیستند و بازیابی خودکار ناموفق بود. جزئیات در گزینهٔ arm_schema_error و لاگ خطای سرور ثبت شده است؛ دوباره تلاش کنید."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:381
+msgid "حالت IP در شرط شماره %d نامعتبر است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:387
+msgid "حداقل یک آدرس IP در شرط شماره %d الزامی است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:294
+msgid "حداقل یک شرط باید تعریف شود."
+msgstr ""
+
+#: includes\Rest\RolesController.php:280
+msgid "حذف قابلیت از نقش مدیر کل مجاز نیست."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:135 includes\Audit\RollbackService.php:155 includes\Audit\RollbackService.php:206 includes\Audit\RollbackService.php:229 includes\Audit\RollbackService.php:286
+msgid "داده بازگردانی نامعتبر است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:137
+msgid "ذخیره قانون در پایگاه داده ناموفق بود."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:365 includes\Rules\RuleRepository.php:371
+msgid "روزهای هفته در شرط شماره %d نامعتبر است."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:35
+msgid "رکورد لاگ یافت نشد."
+msgstr ""
+
+#: includes\Rest\AuditController.php:80
+msgid "رکورد یافت نشد."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:349
+msgid "شرط زمانی شماره %d خالی است؛ حداقل بازه زمانی یا روزهای هفته را مشخص کنید."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:354
+msgid "شرط زمانی شماره %d ناقص است؛ هر دو مقدار شروع و پایان الزامی است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:338
+msgid "شرط شماره %d فاقد مقدار معتبر است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:302
+msgid "شرط شماره %d نامعتبر است."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:192
+msgid "شناسهٔ آیتم نامعتبر است؛ فقط حروف لاتین، اعداد، نقطه، زیرخط و خط تیره (تا ۱۹۱ نویسه) مجاز است. شناسه بدون بازنویسی ذخیره می‌شود."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:210
+msgid "شناسهٔ نقش نامعتبر است؛ فقط حروف لاتین، اعداد، نقطه، زیرخط و خط تیره (تا ۱۹۱ نویسه) مجاز است. شناسه بدون بازنویسی ذخیره می‌شود."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:420
+msgid "عملگر متادیتا در شرط شماره %d نامعتبر است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:359
+msgid "فرمت زمان در شرط شماره %d نامعتبر است (HH:MM)."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:274
+msgid "قابلیت محافظت‌شده %s نمی‌تواند هدف قانون باشد (جلوگیری از قفل شدن مدیران)."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:154
+msgid "قانون مورد نظر یافت نشد."
+msgstr ""
+
+#: includes\Rest\RulesController.php:160
+msgid "قانون یافت نشد."
+msgstr ""
+
+#: includes\Rest\RulesController.php:120
+msgid "مالکیت محتوا"
+msgstr ""
+
+#: includes\Rest\RulesController.php:125
+msgid "متادیتای کاربر"
+msgstr ""
+
+#: includes\Admin\AdminMenu.php:27 includes\Admin\AdminMenu.php:28
+msgid "مدیریت پیشرفته نقش‌ها"
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:426
+msgid "مقدار متادیتا در شرط شماره %d نامعتبر است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:256
+msgid "نام قانون الزامی است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:288
+msgid "نقش انتخاب‌شده وجود ندارد."
+msgstr ""
+
+#: includes\Rest\RolesController.php:340
+msgid "نقش مدیر کل قابل حذف نیست."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:210 includes\Audit\RollbackService.php:250 includes\Audit\RollbackService.php:309
+msgid "نقش مورد نظر یافت نشد."
+msgstr ""
+
+#: includes\Rest\RolesController.php:97 includes\Rest\RolesController.php:204 includes\Rest\RolesController.php:334
+msgid "نقش یافت نشد."
+msgstr ""
+
+#: includes\Rest\RolesController.php:134 includes\Rest\RolesController.php:148
+msgid "نقشی با این کلید از قبل وجود دارد."
+msgstr ""
+
+#: includes\Rest\AttributionController.php:184
+msgid "نوع آیتم نامعتبر است؛ فقط role و capability مجاز هستند."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:330
+msgid "نوع شرط نامعتبر است: %s"
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:406
+msgid "نوع شیء در شرط شماره %d پشتیبانی نمی‌شود."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:273
+msgid "نوع عملیات \"%s\" برای بازگردانی پشتیبانی نمی‌شود."
+msgstr ""
+
+#: includes\Rest\MatrixController.php:130
+msgid "هیچ تغییری ارسال نشده است."
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:264
+msgid "کلید قابلیت نامعتبر است. فقط حروف، اعداد، نقطه، خط تیره و زیرخط مجاز است (%s)."
+msgstr ""
+
+#: includes\Rest\RolesController.php:258
+msgid "کلید قابلیت نامعتبر است: %s"
+msgstr ""
+
+#: includes\Rules\RuleRepository.php:414
+msgid "کلید متادیتا در شرط شماره %d الزامی است."
+msgstr ""
+
+#: includes\Rest\RolesController.php:126 includes\Rest\RolesController.php:198 includes\Rules\RuleRepository.php:282
+msgid "کلید نقش نامعتبر است."
+msgstr ""
+
+#: includes\Rest\RolesController.php:130
+msgid "کلید نقش و نام نمایشی الزامی هستند."
+msgstr ""
+
+
+
+#: includes\Audit\RollbackService.php:171
+msgid "بازگردانی حذف نقش ناموفق بود؛ ایجاد دوبارهٔ نقش در وردپرس انجام نشد و مالکیت ثبت نگردید."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:147
+msgid "بازگردانی حذف نقش ناموفق بود؛ نقشی با همین شناسه هم‌اکنون موجود است و برای جلوگیری از بازنویسی نقش دیگران، دست‌نخورده باقی ماند."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:372
+msgid "بازگردانی برای همهٔ نقش‌ها کامل نشد؛ نقش‌های بازگردانی‌نشده: %s"
+msgstr ""
+
+#: includes\Audit\RollbackService.php:262
+msgid "ثبت نام نمایشی نقش در پایگاه‌داده ناموفق بود؛ بازگردانی کامل نشد."
+msgstr ""
+
+#: includes\Audit\RollbackService.php:99
+msgid "حذف نقش پس از بازگردانی تأیید نشد؛ نقش همچنان موجود است."
+msgstr ""
