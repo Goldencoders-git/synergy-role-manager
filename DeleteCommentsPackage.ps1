@@ -213,6 +213,48 @@ function blank_comment(string $comment): string
 }
 
 /**
+ * Normalize whitespace in PHP code without modifying strings,
+ * heredoc/nowdoc content, or inline HTML.
+ *
+ * Preserve spaces between PHP tokens to avoid changing code semantics.
+ */
+function normalize_php_whitespace(string $source): string
+{
+    $tokens = token_get_all($source);
+    $output = '';
+
+    $eol = strpos($source, "\r\n") !== false ? "\r\n" : "\n";
+
+    foreach ($tokens as $token) {
+        if (!is_array($token)) {
+            $output .= $token;
+            continue;
+        }
+
+        $id = $token[0];
+        $text = $token[1];
+
+        if ($id === T_WHITESPACE && preg_match('/[\r\n]/', $text)) {
+
+            // Remove trailing spaces and tabs only before line endings.
+            $text = preg_replace('/[ \t]+(?=\r\n|\r|\n)/', '', $text);
+
+            // Collapse three or more consecutive line endings
+            // into exactly two, leaving at most one blank line.
+            $text = preg_replace(
+                '/(?:\r\n|\r|\n){3,}/',
+                $eol . $eol,
+                $text
+            );
+        }
+
+        $output .= $text;
+    }
+
+    return $output;
+}
+
+/**
  * Clean a PHPDoc block.
  *
  * Policy:
@@ -410,14 +452,23 @@ foreach ($iterator as $file) {
         $seenCode = true;
     }
 
-    if ($fileChanged) {
-        if (file_put_contents($path, $output) === false) {
-            fwrite(STDERR, "Cannot write: $path\n");
-            exit(4);
+        // Normalize whitespace after comment removal.
+        // A second tokenization pass also catches whitespace
+        // that was created by replacing removed comments.
+        $normalizedOutput = normalize_php_whitespace($output);
+
+        if ($normalizedOutput !== $source) {
+            $fileChanged = true;
         }
 
-        $changedFiles++;
-    }
+        if ($fileChanged) {
+            if (file_put_contents($path, $normalizedOutput) === false) {
+                fwrite(STDERR, "Cannot write: $path\n");
+                exit(4);
+            }
+
+            $changedFiles++;
+        }
 
     $processed++;
 }

@@ -54,7 +54,8 @@
         "test:chrome": "npm run test:php && npm run test:component:chrome && npm run test:e2e:chrome:headed",
         "test:all": "npm run test:php && npm run test:component && npm run test:e2e",
         "package:publish": "powershell -NoProfile -ExecutionPolicy Bypass -File ./publish.ps1",
-        "package:removeComments": "powershell -NoProfile -ExecutionPolicy Bypass -File ./DeleteCommentsPackage.ps1"
+        "package:removeComments": "powershell -NoProfile -ExecutionPolicy Bypass -File ./DeleteCommentsPackage.ps1",
+        "test:release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./TestReleasePackage.ps1"
     },
     "dependencies": {
         "@base-ui/react": "^1.1.0",
