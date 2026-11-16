@@ -24,8 +24,8 @@ class AdminMenu {
 
 	public static function register_menu(): void {
 		add_menu_page(
-			__( 'مدیریت پیشرفته نقش‌ها', 'synergy-role-manager' ),
-			__( 'مدیریت پیشرفته نقش‌ها', 'synergy-role-manager' ),
+			__( 'سینرژی: مجوزها', 'synergy-role-manager' ),
+			__( 'سینرژی: مجوزها', 'synergy-role-manager' ),
 			ARM_REQUIRED_CAPABILITY,
 			self::PAGE_SLUG,
 			array( __CLASS__, 'render_page' ),

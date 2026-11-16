@@ -149,7 +149,7 @@ export default function AppLayout() {
 					</IconButton>
 					<Typography variant="h6" noWrap component="div">
 						{navItems.find((n) => n.path === location.pathname)
-							? t(navItems.find((n) => n.path === location.pathname).labelKey)
+							? t('app.title') + " - " + t(navItems.find((n) => n.path === location.pathname).labelKey)
 							: t('app.title')}
 					</Typography>
 				</Toolbar>
