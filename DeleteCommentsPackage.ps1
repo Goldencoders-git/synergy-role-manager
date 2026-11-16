@@ -1,4 +1,3 @@
-
 [CmdletBinding()]
 param(
     [string]$PhpPath = "php"
@@ -8,7 +7,6 @@ $ErrorActionPreference = "Stop"
 
 $PluginSlug = "synergy-role-manager"
 $MainFile = "synergy-role-manager.php"
-
 $CleanFolderName = "$PluginSlug-no-comments"
 
 $CleanerPath = $null
@@ -42,16 +40,14 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') {
 # 2. Ask for original package directory
 # --------------------------------------------------
 
-$DefaultPluginDir = Join-Path $PSScriptRoot `
-    "publishPackages\v$Version\$PluginSlug"
+$DefaultPluginDir = Join-Path $PSScriptRoot "publishPackages\v$Version\$PluginSlug"
 
 Write-Host ""
 Write-Host "Default package directory:"
 Write-Host $DefaultPluginDir
 Write-Host ""
 
-$PluginDirInput = Read-Host `
-    "Enter package directory (press Enter to use default)"
+$PluginDirInput = Read-Host "Enter package directory (press Enter to use default)"
 
 if ([string]::IsNullOrWhiteSpace($PluginDirInput)) {
     $PluginDir = $DefaultPluginDir
@@ -78,11 +74,8 @@ if ((Split-Path -Leaf $PluginDir) -ne $PluginSlug) {
 
 # Output is placed beside the original package.
 $VersionRoot = Split-Path -Parent $PluginDir
-
 $CleanDir = Join-Path $VersionRoot $CleanFolderName
-
-$ZipPath = Join-Path $VersionRoot `
-    "$PluginSlug-$Version-no-comments.zip"
+$ZipPath = Join-Path $VersionRoot "$PluginSlug-$Version-no-comments.zip"
 
 # --------------------------------------------------
 # 3. Resolve PHP CLI before changing anything
@@ -120,8 +113,7 @@ $ZipExists = Test-Path -LiteralPath $ZipPath
 
 if ($CleanDirExists -or $ZipExists) {
 
-    Write-Host "Previous cleaned output already exists:" `
-        -ForegroundColor Yellow
+    Write-Host "Previous cleaned output already exists:" -ForegroundColor Yellow
 
     if ($CleanDirExists) {
         Write-Host "  Folder: $CleanDir"
@@ -135,8 +127,7 @@ if ($CleanDirExists -or $ZipExists) {
     Write-Host "The original release package will NOT be changed."
     Write-Host ""
 
-    $Confirmation = Read-Host `
-        "Delete previous cleaned output and rebuild? (Y/N)"
+    $Confirmation = Read-Host "Delete previous cleaned output and rebuild? (Y/N)"
 
     if ($Confirmation -notmatch '^(Y|YES)$') {
         Write-Host ""
@@ -192,6 +183,114 @@ $preserved = 0;
 $processed = 0;
 $changedFiles = 0;
 
+/**
+ * Detect a standard WordPress plugin header.
+ * These headers must remain intact for WordPress to identify the plugin.
+ */
+function is_wordpress_plugin_header(string $comment): bool
+{
+    return (bool) preg_match('/^[ \t*#]*Plugin Name\s*:/mi', $comment);
+}
+
+/**
+ * Detect directives that must not be removed.
+ */
+function has_preserved_directive(string $comment): bool
+{
+    return (bool) preg_match(
+        '/@(?:phpcs|phpstan|psalm|phan|noinspection|codeCoverageIgnore|internal|ignore)\b|phpcs:|phpstan:|psalm:|coding standards|@wordpress/i',
+        $comment
+    );
+}
+
+/**
+ * Replace comment characters with spaces while preserving CR/LF characters.
+ * This keeps line numbers and offsets stable.
+ */
+function blank_comment(string $comment): string
+{
+    return preg_replace('/[^\r\n]/', ' ', $comment);
+}
+
+/**
+ * Clean a PHPDoc block.
+ *
+ * Policy:
+ * - Remove free-form prose before the first PHPDoc tag.
+ * - Keep every PHPDoc tag.
+ * - Keep the tag's same-line description.
+ * - Keep indented continuation lines belonging to the preceding tag.
+ * - Remove free-form, non-indented paragraphs and labels such as DATA-009,
+ *   DATA-010, AUD-*, AF-* and architecture/history explanations.
+ * - Remove the complete PHPDoc block if it contains no recognized tag.
+ */
+function clean_phpdoc(string $comment): string
+{
+    $lines = preg_split('/\r\n|\r|\n/', $comment);
+
+    if ($lines === false || count($lines) < 2) {
+        return '';
+    }
+
+    $kept = [];
+    $foundTag = false;
+    $insideTag = false;
+
+    foreach ($lines as $index => $line) {
+        if ($index === 0) {
+            $kept[] = '/**';
+            continue;
+        }
+
+        if (trim($line) === '*/') {
+            continue;
+        }
+
+        // Capture content after the PHPDoc "*" decoration.
+        if (preg_match('/^\s*\*( ?)(.*)$/', $line, $matches)) {
+            $content = $matches[2];
+            $leadingAfterMarker = strlen($content) - strlen(ltrim($content, " \t"));
+            $trimmed = trim($content);
+        } else {
+            $content = $line;
+            $leadingAfterMarker = strlen($content) - strlen(ltrim($content, " \t"));
+            $trimmed = trim($content);
+        }
+
+        if ($trimmed === '') {
+            continue;
+        }
+
+        // A PHPDoc tag starts a new retained documentation section.
+        if (preg_match('/^@[a-zA-Z][a-zA-Z0-9_-]*/', $trimmed)) {
+            $foundTag = true;
+            $insideTag = true;
+            $kept[] = ' * ' . $trimmed;
+            continue;
+        }
+
+        // Explicit project/issue labels are explanatory annotations,
+        // not PHPDoc tag continuations. Remove them even if indented.
+        if (preg_match('/^(?:AUD|DATA|AF)-[A-Z0-9_-]+\\b/i', $trimmed)) {
+            continue;
+        }
+
+        // Only indented lines are treated as wrapped continuation text.
+        // Unindented prose and project-history explanations are removed.
+        if ($insideTag && $leadingAfterMarker >= 2) {
+            $kept[] = ' * ' . ltrim($content);
+        }
+    }
+
+    if (!$foundTag) {
+        return '';
+    }
+
+    $kept[] = ' */';
+
+    return implode("\n", $kept);
+}
+
 $iterator = new RecursiveIteratorIterator(
     new RecursiveDirectoryIterator(
         $root,
@@ -200,7 +299,6 @@ $iterator = new RecursiveIteratorIterator(
 );
 
 foreach ($iterator as $file) {
-
     if (!$file->isFile()) {
         continue;
     }
@@ -224,9 +322,7 @@ foreach ($iterator as $file) {
     $fileChanged = false;
 
     foreach ($tokens as $token) {
-
         if (!is_array($token)) {
-
             $output .= $token;
 
             if (trim($token) !== '') {
@@ -240,25 +336,16 @@ foreach ($iterator as $file) {
         $text = $token[1];
 
         // Preserve PHP opening tags and whitespace.
-        if (
-            $id === T_OPEN_TAG ||
-            $id === T_WHITESPACE
-        ) {
+        if ($id === T_OPEN_TAG || $id === T_WHITESPACE) {
             $output .= $text;
             continue;
         }
 
-        // Ignore an empty HTML token, such as a UTF-8 BOM.
+        // Preserve inline HTML, including a possible UTF-8 BOM.
         if ($id === T_INLINE_HTML) {
-
             $output .= $text;
 
-            if (
-                trim(
-                    $text,
-                    "\xEF\xBB\xBF \t\n\r\0\x0B"
-                ) !== ''
-            ) {
+            if (trim($text, "\xEF\xBB\xBF \t\n\r\0\x0B") !== '') {
                 $seenCode = true;
             }
 
@@ -267,39 +354,15 @@ foreach ($iterator as $file) {
 
         // Ordinary PHP comments.
         if ($id === T_COMMENT) {
-
             $isFileHeader = !$seenCode;
-
-            // Preserve comments containing known tool directives
-            // or important PHP annotations.
-            $hasDirective = preg_match(
-                '/@(?:var|param|return|throws|since|deprecated|license|copyright|author|package|subpackage|phpcs|phpstan|psalm|phan|internal|ignore|codeCoverageIgnore|noinspection)\b|phpcs:|phpstan:|psalm:|coding standards|@wordpress/i',
-                $text
-            );
-
-            // Preserve comments that define or explain variables.
+            $hasDirective = has_preserved_directive($text);
             $definesVariable = strpos($text, '$') !== false;
 
-            if (
-                $isFileHeader ||
-                $hasDirective ||
-                $definesVariable
-            ) {
+            if ($isFileHeader || $hasDirective || $definesVariable) {
                 $output .= $text;
                 $preserved++;
-            }
-            else {
-
-                // Replace comment characters with spaces.
-                // Keep line endings and byte positions unchanged.
-                $replacement = preg_replace(
-                    '/[^\r\n]/',
-                    ' ',
-                    $text
-                );
-
-                $output .= $replacement;
-
+            } else {
+                $output .= blank_comment($text);
                 $removed++;
                 $fileChanged = true;
             }
@@ -307,11 +370,38 @@ foreach ($iterator as $file) {
             continue;
         }
 
-        // Preserve all PHPDoc blocks.
+        // PHPDoc comments: retain only tags and their indented continuations,
+        // except the actual WordPress plugin header, which stays untouched.
         if ($id === T_DOC_COMMENT) {
+            if (is_wordpress_plugin_header($text)) {
+                $output .= $text;
+                $preserved++;
+                continue;
+            }
 
-            $output .= $text;
-            $preserved++;
+            if (has_preserved_directive($text)) {
+                $output .= $text;
+                $preserved++;
+                continue;
+            }
+
+            $cleaned = clean_phpdoc($text);
+
+            if ($cleaned === '') {
+                $output .= blank_comment($text);
+                $removed++;
+                $fileChanged = true;
+            } else {
+                $output .= $cleaned;
+
+                if ($cleaned !== $text) {
+                    $fileChanged = true;
+                    $removed++;
+                    $preserved++;
+                } else {
+                    $preserved++;
+                }
+            }
 
             continue;
         }
@@ -321,7 +411,6 @@ foreach ($iterator as $file) {
     }
 
     if ($fileChanged) {
-
         if (file_put_contents($path, $output) === false) {
             fwrite(STDERR, "Cannot write: $path\n");
             exit(4);
@@ -344,11 +433,8 @@ echo "COMMENTS_PRESERVED=$preserved\n";
 # --------------------------------------------------
 
 try {
-
     # Create a temporary PHP cleaner without a UTF-8 BOM.
-    $CleanerPath = Join-Path $env:TEMP `
-        ("php-comment-cleaner-" + [guid]::NewGuid().ToString() + ".php")
-
+    $CleanerPath = Join-Path $env:TEMP ("php-comment-cleaner-" + [guid]::NewGuid().ToString() + ".php")
     $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
     [System.IO.File]::WriteAllText(
@@ -369,8 +455,7 @@ try {
     # Copy all top-level items, including hidden items.
     Get-ChildItem -LiteralPath $PluginDir -Force |
         ForEach-Object {
-            Copy-Item -LiteralPath $_.FullName `
-                -Destination $CleanDir -Recurse -Force
+            Copy-Item -LiteralPath $_.FullName -Destination $CleanDir -Recurse -Force
         }
 
     # ----------------------------------------------
@@ -387,9 +472,7 @@ try {
         throw "PHP comment cleaning failed."
     }
 
-    $CleanerOutput | ForEach-Object {
-        Write-Host $_
-    }
+    $CleanerOutput | ForEach-Object { Write-Host $_ }
 
     # ----------------------------------------------
     # 7.3 Compare file and directory inventory
@@ -400,24 +483,21 @@ try {
 
     $OriginalFiles = @(
         Get-ChildItem -LiteralPath $PluginDir -File -Recurse -Force |
-        ForEach-Object {
-            $_.FullName.Substring($PluginDir.Length).TrimStart('\')
-        } |
-        Sort-Object
+            ForEach-Object {
+                $_.FullName.Substring($PluginDir.Length).TrimStart('\')
+            } |
+            Sort-Object
     )
 
     $CleanFiles = @(
         Get-ChildItem -LiteralPath $CleanDir -File -Recurse -Force |
-        ForEach-Object {
-            $_.FullName.Substring($CleanDir.Length).TrimStart('\')
-        } |
-        Sort-Object
+            ForEach-Object {
+                $_.FullName.Substring($CleanDir.Length).TrimStart('\')
+            } |
+            Sort-Object
     )
 
-    $FileDifference = Compare-Object `
-        -ReferenceObject $OriginalFiles `
-        -DifferenceObject $CleanFiles `
-        -CaseSensitive
+    $FileDifference = Compare-Object -ReferenceObject $OriginalFiles -DifferenceObject $CleanFiles -CaseSensitive
 
     if ($FileDifference) {
         $FileDifference | Format-Table
@@ -426,24 +506,21 @@ try {
 
     $OriginalDirs = @(
         Get-ChildItem -LiteralPath $PluginDir -Directory -Recurse -Force |
-        ForEach-Object {
-            $_.FullName.Substring($PluginDir.Length).TrimStart('\')
-        } |
-        Sort-Object
+            ForEach-Object {
+                $_.FullName.Substring($PluginDir.Length).TrimStart('\')
+            } |
+            Sort-Object
     )
 
     $CleanDirs = @(
         Get-ChildItem -LiteralPath $CleanDir -Directory -Recurse -Force |
-        ForEach-Object {
-            $_.FullName.Substring($CleanDir.Length).TrimStart('\')
-        } |
-        Sort-Object
+            ForEach-Object {
+                $_.FullName.Substring($CleanDir.Length).TrimStart('\')
+            } |
+            Sort-Object
     )
 
-    $DirDifference = Compare-Object `
-        -ReferenceObject $OriginalDirs `
-        -DifferenceObject $CleanDirs `
-        -CaseSensitive
+    $DirDifference = Compare-Object -ReferenceObject $OriginalDirs -DifferenceObject $CleanDirs -CaseSensitive
 
     if ($DirDifference) {
         $DirDifference | Format-Table
@@ -460,17 +537,13 @@ try {
     Write-Host ""
     Write-Host "[4/5] Running PHP syntax checks..."
 
-    $PhpFiles = Get-ChildItem -LiteralPath $CleanDir `
-        -Filter "*.php" -File -Recurse
+    $PhpFiles = Get-ChildItem -LiteralPath $CleanDir -Filter "*.php" -File -Recurse
 
     foreach ($File in $PhpFiles) {
-
         $LintOutput = & $PhpExe -l $File.FullName 2>&1
 
         if ($LASTEXITCODE -ne 0) {
-
             Write-Host $LintOutput -ForegroundColor Red
-
             throw "PHP syntax check failed: $($File.FullName)"
         }
     }
@@ -484,29 +557,23 @@ try {
     Write-Host ""
     Write-Host "[5/5] Creating cleaned ZIP..."
 
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
 
     $Archive = $null
     $CreatedZip = $true
 
     try {
-
         $Archive = [System.IO.Compression.ZipFile]::Open(
             $ZipPath,
             [System.IO.Compression.ZipArchiveMode]::Create
         )
 
-        $Files = Get-ChildItem -LiteralPath $CleanDir `
-            -File -Recurse -Force
+        $Files = Get-ChildItem -LiteralPath $CleanDir -File -Recurse -Force
 
         foreach ($File in $Files) {
-
-            $RelativePath = $File.FullName.Substring(
-                $CleanDir.Length
-            ).TrimStart('\')
-
-            $EntryName = "$PluginSlug/" +
-                ($RelativePath -replace '\\', '/')
+            $RelativePath = $File.FullName.Substring($CleanDir.Length).TrimStart('\')
+            $EntryName = "$PluginSlug/" + ($RelativePath -replace '\\', '/')
 
             [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $Archive,
@@ -517,7 +584,6 @@ try {
         }
     }
     finally {
-
         if ($null -ne $Archive) {
             $Archive.Dispose()
         }
@@ -533,7 +599,6 @@ try {
     $CheckArchive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
 
     try {
-
         $Entries = @($CheckArchive.Entries)
 
         if ($Entries.Count -ne $CleanFiles.Count) {
@@ -541,7 +606,6 @@ try {
         }
 
         foreach ($Entry in $Entries) {
-
             $Name = $Entry.FullName
 
             if (
@@ -557,22 +621,19 @@ try {
 
         $ExpectedEntries = @(
             $CleanFiles |
-            ForEach-Object {
-                "$PluginSlug/" + ($_ -replace '\\', '/')
-            } |
-            Sort-Object
+                ForEach-Object {
+                    "$PluginSlug/" + ($_ -replace '\\', '/')
+                } |
+                Sort-Object
         )
 
         $ActualEntries = @(
             $Entries |
-            ForEach-Object { $_.FullName } |
-            Sort-Object
+                ForEach-Object { $_.FullName } |
+                Sort-Object
         )
 
-        $ZipDifference = Compare-Object `
-            -ReferenceObject $ExpectedEntries `
-            -DifferenceObject $ActualEntries `
-            -CaseSensitive
+        $ZipDifference = Compare-Object -ReferenceObject $ExpectedEntries -DifferenceObject $ActualEntries -CaseSensitive
 
         if ($ZipDifference) {
             throw "ZIP contents do not match cleaned package."
@@ -595,10 +656,7 @@ try {
     # 9. Calculate SHA-256
     # ----------------------------------------------
 
-    $Hash = (
-        Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256
-    ).Hash
-
+    $Hash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
     $ZipSize = (Get-Item -LiteralPath $ZipPath).Length
 
     $Success = $true
@@ -621,7 +679,6 @@ try {
     Write-Host "========================================" -ForegroundColor Green
 }
 catch {
-
     Write-Host ""
     Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
 
@@ -639,7 +696,6 @@ catch {
     throw
 }
 finally {
-
     if (
         $CleanerPath -and
         (Test-Path -LiteralPath $CleanerPath)
