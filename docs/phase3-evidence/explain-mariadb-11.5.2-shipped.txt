@@ -1,0 +1,10 @@
+MySQL: 11.5.2-MariaDB (schema variant: shipped)
+Q1 default listing (no filter)         type=ALL      key=NULL                 rows=5000   extra=Using filesort
+Q1b default listing, deep page         type=ALL      key=NULL                 rows=5000   extra=Using filesort
+Q2 is_rolled_back = 0                  type=range    key=rolled_back_lookup   rows=3999   extra=Using index condition; Using filesort
+Q3 object_type only                    type=range    key=object_lookup        rows=3250   extra=Using index condition; Using filesort
+Q4 user_id only                        type=ref      key=user_lookup          rows=203    extra=Using where; Using filesort
+Q5 object_type + user_id               type=ref      key=user_lookup          rows=203    extra=Using where; Using filesort
+Q6 is_rolled_back + object_type        type=range    key=object_lookup        rows=3250   extra=Using index condition; Using where; Using filesort
+Q7 COUNT(*) unfiltered                 type=?        key=NULL                 rows=?      extra=Select tables optimized away
+Q8 COUNT(*) is_rolled_back             type=ref      key=rolled_back_lookup   rows=3999   extra=Using index

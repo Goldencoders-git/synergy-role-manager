@@ -990,6 +990,54 @@ class RuleEngineTest extends TestCase {
 		);
 	}
 
+	/**
+	 * DATA-016 regression: an INACTIVE allow rule must have NO effect.
+	 *
+	 * evaluate_rule() returns false for an inactive rule (its fail-safe
+	 * guard). For an allow rule, false is also the "conditions did not
+	 * match" answer, so the filter's allow branch turned an inactive rule
+	 * into an active deny: every capability check it targeted came back
+	 * do_not_allow. An inactive rule must be skipped before any evaluation,
+	 * whichever action it declares.
+	 */
+	public function testInactiveAllowRuleIsSkippedAndNeverDenies(): void {
+		$this->seedRules( [ $this->rule( [ 'rule_action' => 'allow', 'is_active' => 0 ] ) ] );
+
+		$this->assertSame(
+			[ 'edit_posts' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 1, [] ),
+			'An inactive allow rule must leave the capability untouched, not withhold it.'
+		);
+
+		// Database values arrive as strings too: "0" is inactive.
+		$this->seedRules( [ $this->rule( [ 'rule_action' => 'allow', 'is_active' => '0' ] ) ] );
+		$this->assertSame(
+			[ 'edit_posts' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 1, [] ),
+			'A stored "0" is inactive for allow rules as well.'
+		);
+
+		// Guard: the same rule, active, with a condition that does NOT match
+		// (no seeded user meta), still withholds the capability.
+		$this->seedRules(
+			[
+				$this->rule(
+					[
+						'rule_action'     => 'allow',
+						'is_active'       => 1,
+						'conditions_json' => wp_json_encode( [ [ 'type' => 'user_meta', 'value' => [ 'meta_key' => 'dept', 'operator' => 'equals', 'meta_value' => 'eng' ] ] ] ),
+					]
+				),
+			]
+		);
+		test_set_user( 1, [ 'editor' ] );
+		$this->assertSame(
+			[ 'do_not_allow' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 1, [] ),
+			'An ACTIVE unmatched allow rule still narrows the capability.'
+		);
+	}
+
 	// -------------------------------------------------------------------
 	// PROTECTED CAPABILITIES (lockout guard)
 	// -------------------------------------------------------------------

@@ -1,0 +1,40 @@
+npm notice run build
+npm notice run webpack --mode production --output-path C:/Users/Synergy/AppData/Local/Temp/arm-rc/synergy-role-manager/dist
+asset [1m[33mapp.js[39m[22m [1m[33m1.14 MiB[39m[22m [1m[32m[emitted][39m[22m [1m[32m[minimized][39m[22m [1m[33m[big][39m[22m (name: app) 1 related asset
+asset [1m[32mapp.css[39m[22m 434 bytes [1m[32m[emitted][39m[22m (name: app)
+asset [1m[32mapp.asset.php[39m[22m 125 bytes [1m[32m[emitted][39m[22m (name: app)
+Entrypoint [1mapp[39m[22m [1m[33m[big][39m[22m 1.14 MiB = [1m[32mapp.css[39m[22m 434 bytes [1m[32mapp.js[39m[22m 1.14 MiB [1m[32mapp.asset.php[39m[22m 125 bytes
+orphan modules 10.5 MiB (javascript) 937 bytes (runtime) [1m[33m[orphan][39m[22m 12373 modules
+runtime modules 2.5 KiB 7 modules
+built modules 3.82 MiB (javascript) 432 bytes (css/mini-extract) [1m[33m[built][39m[22m
+  modules by path [1m./node_modules/[39m[22m 30.6 KiB
+    modules by path [1m./node_modules/use-sync-external-store/[39m[22m 5.03 KiB 4 modules
+    modules by path [1m./node_modules/hoist-non-react-statics/[39m[22m 5.36 KiB 3 modules
+    modules by path [1m./node_modules/prop-types/[39m[22m 2.6 KiB
+      [1m./node_modules/prop-types/index.js[39m[22m 710 bytes [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+      + 2 modules
+    + 7 modules
+  modules by path [1m./assets/src/[39m[22m 3.79 MiB (javascript) 432 bytes (css/mini-extract)
+    [1m./assets/src/index.js + 1011 modules[39m[22m 3.79 MiB [1m[31m[not cacheable][39m[22m [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+    css ./node_modules/css-loader/dist/cjs.js!./node_modules/postcss-loader/dist/cjs.js!./node_modules/sass-loader/dist/cjs.js![1m./assets/src/styles/global.scss[39m[22m 95 bytes [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+    css ./node_modules/css-loader/dist/cjs.js!./node_modules/postcss-loader/dist/cjs.js!./node_modules/sass-loader/dist/cjs.js![1m./assets/src/styles/global.scss (1)[39m[22m 337 bytes [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+  [1mexternal "React"[39m[22m 42 bytes [1m[33m[built][39m[22m [1m[33m[code generated][39m[22m
+
+[1m[33mWARNING[39m[22m in [1masset size limit: The following asset(s) exceed the recommended size limit (244 KiB).
+This can impact web performance.
+Assets: 
+  app.js (1.14 MiB)[39m[22m
+
+[1m[33mWARNING[39m[22m in [1mentrypoint size limit: The following entrypoint(s) combined asset size exceeds the recommended limit (244 KiB). This can impact web performance.
+Entrypoints:
+  app (1.14 MiB)
+      app.css
+      app.js
+      app.asset.php
+[39m[22m
+
+[1m[33mWARNING[39m[22m in [1mwebpack performance recommendations: 
+You can limit the size of your bundles by using import() or require.ensure to lazy load some parts of your application.
+For more info visit https://webpack.js.org/guides/code-splitting/[39m[22m
+
+webpack 5.107.2 compiled with [1m[33m3 warnings[39m[22m in 106692 ms

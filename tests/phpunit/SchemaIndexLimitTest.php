@@ -499,13 +499,12 @@ class SchemaIndexLimitTest extends TestCase {
 	}
 
 	/**
-	 * When an insert is rejected while a row with the SAME full identity
-	 * exists under a stale/empty stored hash (an interrupted backfill, an
-	 * earlier partially-migrated row), the fallback must self-heal that
-	 * row in place — overlay the payload, repair the hash, produce no
-	 * duplicate identity row.
+	 * F-02A: when the INSERT is rejected with a duplicate key and a row with
+	 * the SAME three identity fields already exists, the request is treated
+	 * as an idempotent duplicate — the existing row is the answer and is
+	 * returned UNCHANGED. No hash repair, no payload overlay, no second row.
 	 */
-	public function test_rejected_insert_selfheals_the_full_identity_row(): void {
+	public function test_rejected_duplicate_insert_leaves_the_existing_row_unchanged(): void {
 		test_default_existing_tables();
 
 		// Legacy-shaped row: the full identity exists, its stored hash is
@@ -527,37 +526,233 @@ class SchemaIndexLimitTest extends TestCase {
 			),
 		);
 
-		$GLOBALS['arm_test_wpdb_fail_next_insert'] = true;
+		$before = $GLOBALS['arm_test_attribution_db'];
+		$GLOBALS['arm_test_wpdb_fail_next_insert'] = 'duplicate';
 
-		\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
+		$log_file = tempnam( sys_get_temp_dir(), 'armlog' );
+		$prev_log = (string) ini_get( 'error_log' );
+		ini_set( 'error_log', $log_file );
 
-		// No duplicate rows: the fallback found the row by FULL identity.
-		$this->assertCount( 1, $GLOBALS['arm_test_attribution_db'], 'The self-heal must not create a second row for the same identity.' );
+		try {
+			\SynergyRoleManager\Tracking\AttributionResolver::force_override_attribution( 'role', 'editor', null, 'manual', 'manual' );
+		} finally {
+			ini_set( 'error_log', $prev_log );
+			$log = (string) file_get_contents( $log_file );
+			unlink( $log_file );
+		}
 
-		// The stored hash was repaired in place (the modeled engine applies
-		// single-column item_hash updates to the in-memory store).
-		$this->assertSame(
-			Database::item_hash( 'role', 'editor', null ),
-			$GLOBALS['arm_test_attribution_db'][0]['item_hash'],
-			'The stale/empty hash was self-healed on the existing row.'
-		);
+		// The row already holding this identity is the answer: unchanged,
+		// with its own (stale) hash, its own provenance and no duplicate.
+		$this->assertCount( 1, $GLOBALS['arm_test_attribution_db'], 'No second row for the same identity.' );
+		$this->assertSame( $before, $GLOBALS['arm_test_attribution_db'], 'The existing row is returned unchanged — no overlay, no hash rewrite.' );
+		$this->assertSame( '', $GLOBALS['arm_test_attribution_db'][0]['item_hash'], 'The stored hash is not "self-healed" behind a duplicate report.' );
+		$this->assertSame( 0, (int) $GLOBALS['arm_test_attribution_db'][0]['is_manually_overridden'], 'The existing row keeps its own flag.' );
 
-		// The payload overlay was journaled for the same row id.
-		$overlay_updates = array();
+		$identity_writes = array();
 		foreach ( (array) ( $GLOBALS['arm_test_updates'] ?? array() ) as $update ) {
-			if ( false !== strpos( (string) $update['table'], 'arm_source_attribution' )
-				&& isset( $update['where']['id'], $update['data']['is_manually_overridden'] ) ) {
-				$overlay_updates[] = $update;
+			if ( false !== strpos( (string) $update['table'], 'arm_source_attribution' ) ) {
+				$identity_writes[] = $update;
 			}
 		}
-		$this->assertCount( 1, $overlay_updates, 'Exactly one payload overlay for the self-healed row.' );
-		$this->assertSame( 3, (int) $overlay_updates[0]['where']['id'] );
-		$this->assertSame( 1, (int) $overlay_updates[0]['data']['is_manually_overridden'] );
+		$this->assertCount( 0, $identity_writes, 'A duplicate report must never write to the existing row.' );
+
+		$this->assertStringContainsString( 'ignored', $log, 'The duplicate is reported as ignored.' );
+		$this->assertStringContainsString( 'item_key=editor', $log );
 	}
 
 	/**
 	 * @return int Number of successful source_attribution inserts in this test.
 	 */
+	/**
+	 * F-02B/AUD-11: object_lookup indexed the FULL legacy object_key
+	 * (VARCHAR(191)). On engines with the 1000-byte composite-key ceiling
+	 * the widening ALTER is refused while that index still covers the
+	 * column, so the index MUST be dropped before the column is widened and
+	 * re-added afterwards as a 200-character prefix.
+	 */
+	public function test_object_key_widening_drops_the_full_column_index_first(): void {
+		test_default_existing_tables();
+
+		$columns = Database::REQUIRED_COLUMNS['audit_log'];
+		$modeled = array();
+		foreach ( $columns as $column ) {
+			$modeled[] = 'object_key' === $column
+				? array( 'Field' => 'object_key', 'Type' => 'varchar(191)' )
+				: array( 'Field' => $column );
+		}
+		$GLOBALS['arm_test_table_columns']['audit_log'] = $modeled;
+
+		// Legacy catalog: object_lookup covers the whole column (no prefix).
+		$GLOBALS['arm_test_indexes']['audit_log']['object_lookup'] = array(
+			'columns'  => array( 'object_type', 'object_key' ),
+			'prefixes' => array( null, null ),
+			'unique'   => false,
+		);
+
+		$this->assertTrue( Database::create_tables(), 'A legacy audit table must be repairable.' );
+
+		$sql     = implode( "\n", (array) ( $GLOBALS['arm_test_queries'] ?? array() ) );
+		$drop    = strpos( $sql, 'DROP INDEX object_lookup' );
+		$widen   = strpos( $sql, 'MODIFY object_key VARCHAR(' . Database::AUDIT_OBJECT_KEY_LENGTH . ')' );
+		$reindex = strpos( $sql, 'object_key(' . Database::AUDIT_OBJECT_KEY_INDEX_PREFIX . ')' );
+
+		$this->assertNotFalse( $drop, 'The full-column lookup index is dropped.' );
+		$this->assertNotFalse( $widen, 'The column is widened to the AUD-11 length.' );
+		$this->assertNotFalse( $reindex, 'The lookup index is rebuilt on a bounded prefix.' );
+		$this->assertLessThan( $widen, $drop, 'The index must be dropped BEFORE the widening ALTER.' );
+		$this->assertLessThan( $reindex, $widen, 'The widened column is indexed afterwards, not before.' );
+
+		// The modeled catalog now reflects the rebuilt index: 200-char prefix.
+		$prefix = array_values( array_filter(
+			(array) $GLOBALS['wpdb']->get_results( 'SHOW INDEX FROM ' . Database::table( 'audit_log' ), ARRAY_A ),
+			static function ( $row ) {
+				return 'object_lookup' === ( $row['Key_name'] ?? '' ) && 'object_key' === ( $row['Column_name'] ?? '' );
+			}
+		) );
+		$this->assertCount( 1, $prefix, 'object_lookup still indexes object_key.' );
+		$this->assertSame( Database::AUDIT_OBJECT_KEY_INDEX_PREFIX, (int) $prefix[0]['Sub_part'] );
+	}
+
+	/**
+	 * F-02B/AUD-11: the widened length must actually hold the longest value
+	 * the plugin can generate, computed from the real maximum identity
+	 * composition — not guessed.
+	 *
+	 * Worst case: `capability|<191-char item_key>|<191-char role_key>` plus
+	 * the reconciliation suffix `|row<id>` where id is BIGINT UNSIGNED
+	 * (20 digits).
+	 */
+	public function test_object_key_length_covers_the_maximum_generated_identity(): void {
+		$item_key = str_repeat( 'k', 191 );
+		$role_key = str_repeat( 'r', 191 );
+		$max_id   = (string) PHP_INT_MAX;               // 19 digits on 64-bit.
+		$overflow = '18446744073709551615';             // 20-digit BIGINT UNSIGNED ceiling.
+
+		$without_suffix = 'capability|' . $item_key . '|' . $role_key;
+		$with_suffix    = $without_suffix . '|row' . $overflow;
+
+		$this->assertGreaterThan(
+			191,
+			strlen( $with_suffix ),
+			'Precondition: the legacy VARCHAR(191) column genuinely clipped generated values.'
+		);
+		$this->assertSame( 418, strlen( $with_suffix ), 'The documented worst case is 418 characters.' );
+		$this->assertLessThanOrEqual(
+			Database::AUDIT_OBJECT_KEY_LENGTH,
+			strlen( $with_suffix ),
+			'The widened object_key must hold the longest generated value with room to spare.'
+		);
+		$this->assertLessThanOrEqual( Database::AUDIT_OBJECT_KEY_LENGTH, strlen( $without_suffix ) );
+		$this->assertLessThanOrEqual( Database::AUDIT_OBJECT_KEY_LENGTH, strlen( $max_id ) + strlen( $without_suffix ) + 4 );
+
+		// The audit layer stores the value verbatim — no truncation, no hash.
+		require_once dirname( __DIR__, 2 ) . '/src/Audit/AuditLogger.php';
+		$id = \SynergyRoleManager\Audit\AuditLogger::log( 'reconcile_item_removed', 'capability', $with_suffix, array(), null );
+		$this->assertGreaterThan( 0, $id );
+		$stored = array_values( (array) $GLOBALS['arm_test_audit_db'] );
+		$this->assertSame( $with_suffix, $stored[0]['object_key'], 'The full object_key is preserved byte-for-byte.' );
+		$this->assertSame( 418, strlen( $stored[0]['object_key'] ) );
+	}
+
+	/**
+	 * F-02B/AUD-11: widening is a metadata-only, rerunnable migration — the
+	 * existing audit records are never rewritten.
+	 */
+	public function test_object_key_widening_preserves_existing_audit_records(): void {
+		test_default_existing_tables();
+
+		$legacy_key = 'capability|' . str_repeat( 'a', 150 ) . '|editor';
+		$GLOBALS['arm_test_audit_db'] = array(
+			array(
+				'id'             => 7,
+				'action_type'    => 'add_capability',
+				'object_type'    => 'capability',
+				'object_key'     => $legacy_key,
+				'user_id'        => 3,
+				'before_state'   => '{}',
+				'after_state'    => 'null',
+				'ip_address'     => '203.0.113.10',
+				'is_rolled_back' => 0,
+				'created_at'     => '2026-01-01 00:00:00',
+			),
+		);
+		$before = $GLOBALS['arm_test_audit_db'];
+
+		$modeled = array();
+		foreach ( Database::REQUIRED_COLUMNS['audit_log'] as $column ) {
+			$modeled[] = 'object_key' === $column
+				? array( 'Field' => 'object_key', 'Type' => 'varchar(191)' )
+				: array( 'Field' => $column );
+		}
+		$GLOBALS['arm_test_table_columns']['audit_log'] = $modeled;
+		unset( $GLOBALS['arm_test_indexes']['audit_log'] );
+
+		$this->assertTrue( Database::create_tables() );
+		$this->assertSame( $before, $GLOBALS['arm_test_audit_db'], 'No existing audit record is read, rewritten or dropped.' );
+
+		// Rerun: nothing about the column is issued twice.
+		$created_before = count( (array) ( $GLOBALS['arm_test_queries'] ?? array() ) );
+		unset( $GLOBALS['arm_test_indexes']['audit_log'] );
+		Database::reset_request_state();
+		$this->assertTrue( Database::create_tables() );
+		$rerun = array_slice( (array) ( $GLOBALS['arm_test_queries'] ?? array() ), $created_before );
+		foreach ( $rerun as $statement ) {
+			$this->assertStringNotContainsString( 'MODIFY object_key', (string) $statement, 'A completed widening is not re-issued.' );
+		}
+		$this->assertSame( $before, $GLOBALS['arm_test_audit_db'], 'The rerun preserves every record too.' );
+	}
+
+	/**
+	 * AUD-22: a MIGRATED audit table must end up with the same indexes a
+	 * fresh install gets. The widening path previously added only
+	 * rolled_back_lookup, leaving the documented `user_id` filter
+	 * full-scanned (EXPLAIN: type=ALL over 5,000 seeded rows).
+	 */
+	public function test_audit_migration_adds_the_listing_filters_indexes(): void {
+		test_default_existing_tables();
+		$GLOBALS['arm_test_indexes']['audit_log'] = array(
+			'object_lookup' => array(
+				'columns'  => array( 'object_type', 'object_key' ),
+				'prefixes' => array( null, 200 ),
+				'unique'   => false,
+			),
+		);
+		unset( $GLOBALS['arm_test_table_columns']['audit_log'] );
+
+		$this->assertTrue( Database::create_tables() );
+
+		foreach ( array( 'rolled_back_lookup', 'user_lookup', 'created_lookup' ) as $index ) {
+			$this->assertArrayHasKey(
+				$index,
+				(array) ( $GLOBALS['arm_test_indexes']['audit_log'] ?? array() ),
+				"A migrated audit_log must carry {$index}, exactly like a fresh install."
+			);
+		}
+
+		$this->assertSame(
+			array( 'is_rolled_back', 'created_at' ),
+			$GLOBALS['arm_test_indexes']['audit_log']['rolled_back_lookup']['columns'],
+			'The composite serves the is_rolled_back filter and its ordering.'
+		);
+		$this->assertSame( array( 'user_id' ), $GLOBALS['arm_test_indexes']['audit_log']['user_lookup']['columns'] );
+
+		// No duplicate index is invented for object_type: object_lookup's
+		// leading column already serves that filter.
+		$object_type_indexes = 0;
+		foreach ( (array) $GLOBALS['arm_test_indexes']['audit_log'] as $index ) {
+			if ( is_array( $index ) && array( 'object_type' ) === $index['columns'] ) {
+				++$object_type_indexes;
+			}
+		}
+		$this->assertSame( 0, $object_type_indexes, 'object_type is covered by the object_lookup prefix — no redundant index.' );
+
+		// Idempotent: a second pass adds nothing.
+		$before = $GLOBALS['arm_test_indexes']['audit_log'];
+		Database::reset_request_state();
+		$this->assertTrue( Database::create_tables() );
+		$this->assertSame( $before, $GLOBALS['arm_test_indexes']['audit_log'] );
+	}
+
 	private function attribution_inserts(): int {
 		$count = 0;
 		foreach ( (array) ( $GLOBALS['arm_test_inserts'] ?? array() ) as $insert ) {

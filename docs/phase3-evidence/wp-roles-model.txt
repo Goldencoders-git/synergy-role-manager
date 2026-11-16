@@ -1,0 +1,53 @@
+WordPress version: '7.1.4'
+Source: wp-includes/class-wp-roles.php
+176:	public function add_role( $role, $display_name, $capabilities = array() ) {
+177-		if ( empty( $role ) || isset( $this->roles[ $role ] ) ) {
+178-			return null;
+179-		}
+180-
+181-		if ( wp_is_numeric_array( $capabilities ) ) {
+182-			$capabilities = array_fill_keys( $capabilities, true );
+183-		}
+184-
+185-		$this->roles[ $role ] = array(
+186-			'name'         => $display_name,
+187-			'capabilities' => $capabilities,
+188-		);
+189-		if ( $this->use_db ) {
+190-			update_option( $this->role_key, $this->roles, true );
+191-		}
+192-		$this->role_objects[ $role ] = new WP_Role( $role, $capabilities );
+193-		$this->role_names[ $role ]   = $display_name;
+194-		return $this->role_objects[ $role ];
+195-	}
+196-
+
+204:	public function remove_role( $role ) {
+205-		if ( ! isset( $this->role_objects[ $role ] ) ) {
+206-			return;
+207-		}
+208-
+209-		unset( $this->role_objects[ $role ] );
+210-		unset( $this->role_names[ $role ] );
+211-		unset( $this->roles[ $role ] );
+212-
+213-		if ( $this->use_db ) {
+214-			update_option( $this->role_key, $this->roles );
+215-		}
+216-
+217-		if ( get_option( 'default_role' ) === $role ) {
+218-			update_option( 'default_role', 'subscriber' );
+219-		}
+220-	}
+
+232:	public function add_cap( $role, $cap, $grant = true ) {
+233-		if ( ! isset( $this->roles[ $role ] ) ) {
+234-			return;
+235-		}
+236-
+237-		$this->roles[ $role ]['capabilities'][ $cap ] = $grant;
+238-		if ( $this->use_db ) {
+239-			update_option( $this->role_key, $this->roles );
+240-		}
+241-	}
+242-

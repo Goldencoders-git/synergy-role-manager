@@ -1,0 +1,41 @@
+# Project Documentation
+
+## 1. Project Overview
+
+This project is a WordPress plugin
+for managing WooCommerce user roles.
+
+## 2. Goals
+
+- Improve role management
+- Support WooCommerce
+- Maintain security
+- Keep the code modular
+
+## 3. Current Status
+
+- [x] Core architecture
+- [x] Database structure
+- [ ] Admin interface
+- [ ] Integration tests
+- [ ] Release
+
+## 4. Technical Requirements
+
+| Component | Requirement |
+|---|---|
+| PHP | 8.2+ |
+| WordPress | Latest supported |
+| Database | MySQL |
+| Testing | Cypress + PHP tests |
+
+## 5. Development Rules
+
+1. Preserve existing functionality.
+2. Follow WordPress coding standards.
+3. Write tests for new features.
+4. Do not introduce unapproved features.
+
+## 6. Notes
+
+All important decisions must be documented.

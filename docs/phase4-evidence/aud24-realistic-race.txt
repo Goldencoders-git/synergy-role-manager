@@ -1,0 +1,16 @@
+=== AUD-24 realistic-execution verification ===
+PHP 8.2.27 / WordPress doubles from tests/phpunit/bootstrap.php
+
+PASS  CONTROL 1: a genuine create_role rollback deletes the role
+        (rollback result: success=true)
+
+PASS  CONTROL 2: an external re-creation with different contents is refused as a conflict — failure=conflict
+
+PASS  A: establish_generation() claims the externally re-created entry (token lands on the foreign generation) — token=68d70ca3b8a671692470b2278733df41
+PASS  A: a later create_role rollback therefore DELETES the externally re-created role — success=true, failure=(none)
+
+PASS  B: the live entry carries no generation token after the re-creation
+PASS  B: the ownership lease is still live (no code path releases it on external deletion)
+PASS  B: RolesController::delete_role() DELETES the externally re-created role — status=200 code=(response)
+
+ALL CHECKS EXECUTED (see PASS/FAIL above)

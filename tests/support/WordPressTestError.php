@@ -23,6 +23,15 @@ if ( ! class_exists( 'WP_Error' ) ) {
             return $this->data;
         }
 
+        /**
+         * Mirrors WP_Error::get_error_data() (optional error code argument
+         * omitted): callers rely on the diagnostic payload, e.g. the
+         * rollback `failure` kind.
+         */
+        public function get_error_data( $code = '' ) {
+            return $this->data;
+        }
+
         public function get_error_status() {
             return is_array( $this->data ) && isset( $this->data['status'] ) ? (int) $this->data['status'] : 0;
         }

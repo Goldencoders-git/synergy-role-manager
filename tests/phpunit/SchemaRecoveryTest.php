@@ -77,8 +77,8 @@ class SchemaRecoveryTest extends TestCase {
 	/** Baseline records that must survive every repair untouched. */
 	private function seed_baseline_records(): void {
 		$GLOBALS['arm_test_baseline_db'] = array(
-			array( 'item_type' => 'role', 'item_key' => 'editor', 'role_key' => null, 'is_core' => 1 ),
-			array( 'item_type' => 'capability', 'item_key' => 'read', 'role_key' => 'editor', 'is_core' => 1 ),
+			array( 'id' => 1, 'item_type' => 'role', 'item_key' => 'editor', 'role_key' => null, 'is_core' => 1 ),
+			array( 'id' => 2, 'item_type' => 'capability', 'item_key' => 'read', 'role_key' => 'editor', 'is_core' => 1 ),
 		);
 	}		public function test_incident_both_tables_missing_with_current_version_recovers(): void {
 		// The exact reported state: version claims current, both tables gone.
@@ -263,27 +263,19 @@ class SchemaRecoveryTest extends TestCase {
 
 		$ok = AttributionController::list_attribution( new \WP_REST_Request() );
 		$this->assertSame( 200, $ok->get_status() );
-		// WP-6E (H5): the read now performs an ADDITIVE coverage fill, so the
-		// seeded row is joined by the missing capability identity for the
-		// registered role (capability|read|editor) — still a healthy 200.
-		$this->assertCount( 2, (array) $ok->get_data() );
-
-		// The seeded row itself must be untouched by the coverage pass.
-		$seeded = null;
-		$filled = null;
-		foreach ( (array) $ok->get_data() as $row ) {
-			if ( 'capability' === ( $row['item_type'] ?? '' ) ) {
-				$filled = $row;
-			} else {
-				$seeded = $row;
-			}
-		}
-		$this->assertNotNull( $seeded, 'Seeded row disappears from the healthy response?.' );
-		$this->assertSame( 'core', $seeded['source_type'] );
-		$this->assertSame( 'medium', $seeded['confidence'] );
-		$this->assertNotNull( $filled, 'The missing identity must gain additive coverage on read (WP-6E H5).' );
-		$this->assertSame( 'unknown', $filled['source_type'] );
-		$this->assertSame( 'low', $filled['confidence'] );
+		// AUD-18: the read is READ-ONLY — it serves exactly the stored rows
+		// and never fills, repairs or seeds anything behind a GET.
+		$data = (array) $ok->get_data();
+		$this->assertCount( 1, $data, 'A read returns the stored rows, nothing more.' );
+		$this->assertSame( 'role', $data[0]['item_type'] );
+		$this->assertSame( 'editor', $data[0]['item_key'] );
+		$this->assertSame( 'core', $data[0]['source_type'] );
+		$this->assertSame( 'medium', $data[0]['confidence'] );
+		$this->assertSame(
+			1,
+			count( (array) $GLOBALS['arm_test_attribution_db'] ),
+			'GET wrote nothing into attribution storage.'
+		);
 
 		// Regression scenario for the blank #/attribution page family: with
 		// the storage un-repairable (dbDelta keeps silently failing), the

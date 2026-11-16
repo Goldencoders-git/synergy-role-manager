@@ -166,6 +166,9 @@ class RollbackProtectionTest extends TestCase {
 		require_once dirname(__DIR__, 2) . '/src/Core/OwnedRoleRegistry.php';
 		add_role( 'vendor_admin', 'Vendor Admin', array( 'read' => true ) );
 		\SynergyRoleManager\Core\OwnedRoleRegistry::register( 'vendor_admin', 'Vendor Admin' );
+		// AUD-24: the real creation path also establishes a generation; a
+		// create_role rollback refuses without it.
+		\SynergyRoleManager\Core\OwnedRoleRegistry::establish_generation( 'vendor_admin' );
 
 		$result = $this->apply_state( 'create_role', 'role', 'vendor_admin', array(
 			'display_name' => 'Vendor Admin',

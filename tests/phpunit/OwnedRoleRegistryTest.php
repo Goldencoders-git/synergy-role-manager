@@ -149,4 +149,67 @@ class OwnedRoleRegistryTest extends TestCase {
 
 		$this->assertFalse( OwnedRoleRegistry::owns( 'arm_hybrid' ) );
 	}
+
+	// ----- AUD-24 (Phase 3): provable role GENERATION ---------------------
+
+	/**
+	 * establish_generation() writes ONE token into BOTH stores and returns it
+	 * only after reading both back. A key that is not owned gets nothing —
+	 * generation is evidence about a lease, never a substitute for it.
+	 */
+	public function test_establish_generation_records_one_verified_token(): void {
+		add_role( 'arm_gen', 'Gen', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_gen', 'Gen' );
+
+		$token = OwnedRoleRegistry::establish_generation( 'arm_gen' );
+
+		$this->assertIsString( $token );
+		$this->assertSame( 1, preg_match( OwnedRoleRegistry::GENERATION_PATTERN, (string) $token ), 'The token is 32 lowercase hex characters.' );
+		$this->assertSame( $token, OwnedRoleRegistry::current_generation( 'arm_gen' ), 'The role entry carries the token.' );
+		$this->assertSame( $token, OwnedRoleRegistry::recorded_generation( 'arm_gen' ), 'The ledger carries the SAME token.' );
+
+		$second = OwnedRoleRegistry::establish_generation( 'arm_gen' );
+		$this->assertNotSame( $token, $second, 'A new establishment mints a new generation.' );
+		$this->assertSame( $second, OwnedRoleRegistry::current_generation( 'arm_gen' ) );
+	}
+
+	/** Without an ownership lease there is nothing to stamp: null, fail closed. */
+	public function test_establish_generation_requires_an_ownership_lease(): void {
+		add_role( 'arm_unowned', 'Unowned', array( 'read' => true ) );
+
+		$this->assertNull( OwnedRoleRegistry::establish_generation( 'arm_unowned' ) );
+		$this->assertNull( OwnedRoleRegistry::current_generation( 'arm_unowned' ) );
+		$this->assertNull( OwnedRoleRegistry::recorded_generation( 'arm_unowned' ) );
+	}
+
+	/**
+	 * A re-created role (core's add_role() builds a FRESH entry) carries no
+	 * token any more, so the generation is no longer provable even though the
+	 * ledger still holds the old lease. This is the signal AUD-24 relies on.
+	 */
+	public function test_recreation_makes_the_generation_unprovable(): void {
+		add_role( 'arm_recreated', 'Same', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_recreated', 'Same' );
+		$token = OwnedRoleRegistry::establish_generation( 'arm_recreated' );
+		$this->assertNotNull( $token );
+
+		// External delete + identical re-create (same name, same capabilities).
+		remove_role( 'arm_recreated' );
+		add_role( 'arm_recreated', 'Same', array( 'read' => true ) );
+
+		$this->assertNull( OwnedRoleRegistry::current_generation( 'arm_recreated' ), 'The fresh entry has no token.' );
+		$this->assertSame( $token, OwnedRoleRegistry::recorded_generation( 'arm_recreated' ), 'The ledger still names the OLD generation — which no longer exists.' );
+	}
+
+	/** A token that does not have the documented shape is never trusted. */
+	public function test_malformed_generation_tokens_are_ignored(): void {
+		add_role( 'arm_bad_gen', 'Bad Gen', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_bad_gen', 'Bad Gen' );
+
+		$this->assertFalse( OwnedRoleRegistry::stamp_generation( 'arm_bad_gen', 'not-a-token' ), 'A malformed token is refused.' );
+		$this->assertNull( OwnedRoleRegistry::current_generation( 'arm_bad_gen' ) );
+
+		$GLOBALS['arm_test_roles']['arm_bad_gen']['arm_generation'] = 'ZZZZ';
+		$this->assertNull( OwnedRoleRegistry::current_generation( 'arm_bad_gen' ), 'A malformed stored token reads as absent.' );
+	}
 }

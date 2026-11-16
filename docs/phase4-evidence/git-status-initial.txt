@@ -1,0 +1,62 @@
+main
+f26a772045daee2c2f70720e33ed92fa79d985fd
+---PORCELAIN---
+ M .phpunit.result.cache
+ M composer.json
+ M readme.txt
+ M src/Audit/AuditLogger.php
+ M src/Audit/RollbackService.php
+ M src/Core/Cleanup.php
+ M src/Core/Database.php
+ M src/Core/OwnedRoleRegistry.php
+ M src/Rest/AttributionController.php
+ M src/Rest/AuditController.php
+ M src/Rest/CapabilitiesController.php
+ M src/Rest/MatrixController.php
+ M src/Rest/RolesController.php
+ M src/Rest/RulesController.php
+ M src/Rest/SettingsController.php
+ M src/Rules/RuleEngine.php
+ M src/Rules/RuleRepository.php
+ M src/Tracking/AttributionResolver.php
+ M src/Tracking/BacktraceTracker.php
+ M src/Tracking/CoreBaselineReference.php
+ M synergy-role-manager.php
+ M tests/phpunit/ARMTestWPDB.php
+ M tests/phpunit/AttributionCoverageContractTest.php
+ M tests/phpunit/AttributionEvidenceTest.php
+ M tests/phpunit/AttributionRestContractTest.php
+ M tests/phpunit/AttributionSeedTest.php
+ M tests/phpunit/AuditEntriesContractTest.php
+ M tests/phpunit/OwnedRoleRegistryTest.php
+ M tests/phpunit/RoleCreateOwnershipContractTest.php
+ M tests/phpunit/RoleDiscoveryContractTest.php
+ M tests/phpunit/RollbackIntegrityTest.php
+ M tests/phpunit/RollbackProtectionTest.php
+ M tests/phpunit/RuleEngineTest.php
+ M tests/phpunit/RuleRepositoryTest.php
+ M tests/phpunit/SchemaIndexLimitTest.php
+ M tests/phpunit/SchemaRecoveryTest.php
+ M tests/phpunit/UninstallContractTest.php
+ M tests/phpunit/bootstrap.php
+ M tests/support/WordPressTestError.php
+ M tests/support/WordPressTestUser.php
+ M uninstall.php
+?? .freebuff/
+?? docs/FINAL-REMEDIATION-REPORT-1.1.13.md
+?? docs/PHASE3-ACCEPTANCE-EVIDENCE.md
+?? docs/phase3-evidence/
+?? docs/phase4-evidence/
+?? src/Core/Identity.php
+?? src/Core/InputValidator.php
+?? src/Core/ProtectedTargets.php
+?? tests/phpunit/BaselineHelperCompatibilityTest.php
+?? tests/phpunit/CleanupRetentionContractTest.php
+?? tests/phpunit/IdentityHashContractTest.php
+?? tests/phpunit/InputValidationContractTest.php
+?? tests/phpunit/MetadataConsistencyTest.php
+?? tests/phpunit/RoleCountAggregationTest.php
+?? tests/phpunit/RollbackRestStatusContractTest.php
+---COUNTS---
+     15 ??
+     41 M

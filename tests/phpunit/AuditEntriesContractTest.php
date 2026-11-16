@@ -48,6 +48,30 @@ class AuditEntriesContractTest extends TestCase {
 		$this->assertSame( 0, $result['total'] );
 	}
 
+	/**
+	 * DATA-016 regression: pagination arguments are guarded inside the
+	 * public read. A non-positive per_page previously reached the
+	 * total_pages division as a DivisionByZeroError fatal, and a negative
+	 * per_page produced an invalid negative LIMIT (a storage failure on a
+	 * real engine). The reported page/per_page always describe the rows
+	 * actually read.
+	 */
+	public function test_non_positive_pagination_is_clamped_not_fatal(): void {
+		AuditLogger::log( 'rename_role', 'role', 'one', array(), array() );
+		AuditLogger::log( 'rename_role', 'role', 'two', array(), array() );
+
+		$result = AuditLogger::get_entries( 1, 0 );
+		$this->assertSame( 1, $result['per_page'] );
+		$this->assertSame( 2, $result['total'] );
+		$this->assertSame( 2, $result['total_pages'] );
+		$this->assertCount( 1, $result['items'] );
+
+		$result = AuditLogger::get_entries( 0, -5 );
+		$this->assertSame( 1, $result['page'], 'The reported page describes the rows actually read.' );
+		$this->assertSame( 1, $result['per_page'] );
+		$this->assertCount( 1, $result['items'] );
+	}
+
 	public function test_storage_failure_returns_null_not_a_fabricated_empty_page(): void {
 		// Model the real failure: the required table does not exist.
 		$GLOBALS['arm_test_existing_tables'] = array();

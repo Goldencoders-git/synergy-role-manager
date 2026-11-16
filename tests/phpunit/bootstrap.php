@@ -107,6 +107,20 @@ if ( ! function_exists( 'wp_json_encode' ) ) {
 	}
 }
 
+// WordPress merges defaults into a stored settings array; SettingsController
+// relies on it for both GET and PUT, so the double needs the same semantics.
+if ( ! function_exists( 'wp_parse_args' ) ) {
+	function wp_parse_args( $args, $defaults = array() ) {
+		if ( is_object( $args ) ) {
+			$args = get_object_vars( $args );
+		}
+		if ( ! is_array( $args ) ) {
+			return (array) $defaults;
+		}
+		return array_merge( (array) $defaults, $args );
+	}
+}
+
 if ( ! function_exists( 'wp_timezone' ) ) {
 	function wp_timezone() {
 		if ( ! empty( $GLOBALS['arm_test_wp_timezone'] ) && $GLOBALS['arm_test_wp_timezone'] instanceof DateTimeZone ) {
@@ -314,7 +328,37 @@ if ( ! function_exists( 'wp_roles' ) ) {
 			public $role_key   = 'wp_user_roles';
 
 			public function __construct() {
-				$this->roles      = $GLOBALS['arm_test_wp_roles'] ?? array();
+				// AUD-07: a genuinely missing/unreadable role registry is modeled
+				// as `roles === null`, exactly how a broken $wp_roles object can look.
+				if ( ! empty( $GLOBALS['arm_test_wp_roles_missing'] ) ) {
+					$this->roles      = null;
+					$this->role_names = array();
+					return;
+				}
+				// AUD-24 (Phase 3): the roles option is the real WordPress role
+				// store, and $wp_roles->roles IS that option's array. The double
+				// therefore models BOTH stores the way core relates them: the
+				// wp_roles fixture (test_set_wp_role) plus the live role store
+				// add_role()/remove_role() maintain, with the live store winning
+				// because that is where a real add_role()/remove_role() writes.
+				$roles = $GLOBALS['arm_test_wp_roles'] ?? array();
+				foreach ( (array) ( $GLOBALS['arm_test_roles'] ?? array() ) as $live_key => $live_data ) {
+					if ( ! is_array( $live_data ) ) {
+						continue;
+					}
+					$roles[ $live_key ] = array(
+						'name'         => isset( $live_data['name'] ) ? (string) $live_data['name'] : (string) $live_key,
+						'capabilities' => isset( $live_data['capabilities'] ) && is_array( $live_data['capabilities'] ) ? $live_data['capabilities'] : array(),
+					);
+					// A stored generation token is part of the live entry, so it is
+					// carried over exactly as core's add_cap()/remove_cap() carry
+					// unknown keys; a fresh add_role() (re-creation) starts from
+					// the bare name+capabilities shape and drops it, as core does.
+					if ( isset( $live_data['arm_generation'] ) ) {
+						$roles[ $live_key ]['arm_generation'] = (string) $live_data['arm_generation'];
+					}
+				}
+				$this->roles      = $roles;
 				$this->role_names = array();
 				foreach ( $this->roles as $key => $data ) {
 					$this->role_names[ $key ] = is_array( $data ) ? (string) ( $data['name'] ?? $key ) : $key;
@@ -328,6 +372,50 @@ function test_set_wp_role( string $key, array $capabilities ): void {
 	$GLOBALS['arm_test_wp_roles'][ $key ] = array( 'name' => $key, 'capabilities' => $capabilities );
 }
 
+/**
+ * AUD-17 (Phase 3): count_users() double.
+ *
+ * WordPress has always shipped count_users() (since 3.0), so the real
+ * RolesController runs its ONE-AGGREGATION branch on every supported
+ * install. The double must therefore exist by default, or the tests would
+ * only ever exercise the unreachable per-role fallback. The numbers still
+ * come from arm_test_role_user_counts so existing expectations hold.
+ *
+ * arm_test_count_users_calls     how many aggregations were requested
+ * arm_test_count_users_failure   true → return null (storage failure path)
+ * arm_test_count_users_roles     optional explicit avail_roles override
+ */
+if ( ! function_exists( 'count_users' ) ) {
+	function count_users( $strategy = 'time', $site_id = null ) {
+		++$GLOBALS['arm_test_count_users_calls'];
+
+		if ( ! empty( $GLOBALS['arm_test_count_users_failure'] ) ) {
+			return null;
+		}
+
+		$roles = array();
+		foreach ( array( 'arm_test_wp_roles', 'arm_test_roles' ) as $store ) {
+			foreach ( (array) ( $GLOBALS[ $store ] ?? array() ) as $key => $unused ) {
+				$roles[ (string) $key ] = (int) ( $GLOBALS['arm_test_role_user_counts'][ $key ] ?? 0 );
+			}
+		}
+
+		if ( is_array( $GLOBALS['arm_test_count_users_roles'] ?? null ) ) {
+			$roles = $GLOBALS['arm_test_count_users_roles'];
+		}
+
+		return array(
+			'total_users' => array_sum( $roles ),
+			'avail_roles' => $roles,
+		);
+	}
+}
+
+// Initial AUD-17 state, before the first test_reset() runs.
+$GLOBALS['arm_test_count_users_calls']   = $GLOBALS['arm_test_count_users_calls'] ?? 0;
+$GLOBALS['arm_test_count_users_failure'] = $GLOBALS['arm_test_count_users_failure'] ?? false;
+$GLOBALS['arm_test_count_users_roles']   = $GLOBALS['arm_test_count_users_roles'] ?? null;
+
 // Role Origins / Activator tests: option-store + rewrite shims so
 // Activator::activate() can run under the test double.
 if ( ! function_exists( 'get_option' ) ) {
@@ -338,9 +426,29 @@ if ( ! function_exists( 'get_option' ) ) {
 
 if ( ! function_exists( 'update_option' ) ) {
 	function update_option( $name, $value, $autoload = null ) {
+		// AUD-24 (Phase 3): in WordPress the roles option IS the role store,
+		// so a write to it must be visible to get_role()/add_role() the same
+		// way core's own add_cap()/remove_cap()/update() persistence is.
+		// Mirror ONLY the namespaced generation key back into the live role
+		// store; name/capabilities keep their existing test semantics.
+		if ( 'wp_user_roles' === $name && is_array( $value ) ) {
+			foreach ( $value as $key => $entry ) {
+				if ( is_array( $entry ) && isset( $entry['arm_generation'] ) && is_string( $entry['arm_generation'] ) ) {
+					if ( isset( $GLOBALS['arm_test_roles'][ $key ] ) && is_array( $GLOBALS['arm_test_roles'][ $key ] ) ) {
+						$GLOBALS['arm_test_roles'][ $key ]['arm_generation'] = $entry['arm_generation'];
+					}
+				}
+			}
+		}
 		// WP-1: one-shot failure injection (same convention as the wpdb
 		// fail_next flags): models a real wp_options write failure —
 		// update_option() returns false and nothing is stored.
+		if ( ! empty( $GLOBALS['arm_test_update_option_fail_name'] ) && $GLOBALS['arm_test_update_option_fail_name'] === $name ) {
+			// AUD-24: targeted option failure — lets a test fail the ROLES
+			// option write while the ownership ledger write still succeeds.
+			unset( $GLOBALS['arm_test_update_option_fail_name'] );
+			return false;
+		}
 		if ( ! empty( $GLOBALS['arm_test_update_option_fail_next'] ) ) {
 			unset( $GLOBALS['arm_test_update_option_fail_next'] );
 			return false;
@@ -495,19 +603,55 @@ if ( ! function_exists( 'delete_option' ) ) {
 			}
 		}
 
+		// Fixed-width (numeric/temporal) columns cost 8 bytes in an index, so
+		// a composite key over them is never charged a character width.
+		$numeric = array();
+		if ( preg_match_all( '/\b(\w+)\s+(?:BIGINT|INT|SMALLINT|TINYINT|MEDIUMINT|DATETIME|TIMESTAMP)\b/i', $statement, $n0, PREG_SET_ORDER ) ) {
+			foreach ( $n0 as $m0 ) {
+				$numeric[ strtolower( $m0[1] ) ] = true;
+			}
+		}
+
+		// Index definitions are scanned with PARENTHESIS DEPTH rather than a
+		// single regex: a prefix column (`object_key(200)`) nests one pair
+		// inside the index list, and a [^)]+ capture would truncate the list
+		// at the first prefix and then over-count the full column width.
 		$widest = 0;
-		if ( preg_match_all( '/\b(UNIQUE\s+)?KEY\s+(\w+)\s*\(([^)]+)\)/i', $statement, $k, PREG_SET_ORDER ) ) {
-			foreach ( $k as $m2 ) {
-				$bytes = 0;
-				foreach ( array_map( 'trim', explode( ',', (string) $m2[3] ) ) as $col ) {
-					if ( preg_match( '/(\(\d+\))$/', $col, $p ) ) {
-						$bytes += (int) $p[1] * 4;
-					} elseif ( preg_match( '/^(\w+)/', $col, $n ) ) {
-						$bytes += ( $widths[ strtolower( $n[1] ) ] ?? 191 ) * 4;
+		$offset = 0;
+		while ( false !== ( $key_pos = stripos( $statement, 'KEY ', $offset ) ) ) {
+			$open = strpos( $statement, '(', $key_pos );
+			if ( false === $open ) {
+				break;
+			}
+			$depth = 0;
+			$close = false;
+			$len   = strlen( $statement );
+			for ( $i = $open; $i < $len; $i++ ) {
+				if ( '(' === $statement[ $i ] ) {
+					++$depth;
+				} elseif ( ')' === $statement[ $i ] ) {
+					--$depth;
+					if ( 0 === $depth ) {
+						$close = $i;
+						break;
 					}
 				}
-				$widest = max( $widest, $bytes );
 			}
+			if ( false === $close ) {
+				break;
+			}
+
+			$bytes = 0;
+			foreach ( array_map( 'trim', explode( ',', substr( $statement, $open + 1, $close - $open - 1 ) ) ) as $col ) {
+				if ( preg_match( '/(\(\d+\))$/', $col, $p ) ) {
+					$bytes += ( (int) ltrim( $p[1], '(' ) ) * 4;
+				} elseif ( preg_match( '/^(\w+)/', $col, $n ) ) {
+					$name = strtolower( $n[1] );
+					$bytes += isset( $numeric[ $name ] ) ? 8 : ( ( $widths[ $name ] ?? 191 ) * 4 );
+				}
+			}
+			$widest = max( $widest, $bytes );
+			$offset = $close + 1;
 		}
 		return $widest;
 	}
@@ -544,7 +688,13 @@ if ( ! function_exists( 'delete_option' ) ) {
 		// migration idempotency) observe what "exists".
 		if ( preg_match_all( '/\b(UNIQUE\s+)?KEY\s+(\w+)\s*\(/i', (string) $queries, $idx, PREG_SET_ORDER ) ) {
 			foreach ( $idx as $i1 ) {
-				$GLOBALS['arm_test_indexes'][ $key ][ strtolower( $i1[2] ) ] = true;
+				$name = strtolower( $i1[2] );
+				// A CREATE on an EXISTING table never replaces an index that is
+				// already there, so a structured entry (columns + prefixes,
+				// recorded by the DDL model) must survive the registration.
+				if ( ! isset( $GLOBALS['arm_test_indexes'][ $key ][ $name ] ) ) {
+					$GLOBALS['arm_test_indexes'][ $key ][ $name ] = true;
+				}
 			}
 		}
 
@@ -635,6 +785,7 @@ function test_reset(): void {
 	// Phase D (final-audit tests): write-failure flags and update recorder
 	// must reset per test so no failure mode or recorded update leaks.
 	$GLOBALS['arm_test_updates']               = array();
+	$GLOBALS['arm_test_queries']               = array();
 	$GLOBALS['arm_test_wpdb_fail_next_insert'] = null;
 	$GLOBALS['arm_test_wpdb_update_result']    = null;
 	$GLOBALS['arm_test_wpdb_delete_result']    = null;
@@ -642,10 +793,19 @@ function test_reset(): void {
 	// must not leak between tests.
 	$GLOBALS['arm_test_attribution_db'] = array();
 	$GLOBALS['arm_test_baseline_db']    = array();
-	$GLOBALS['arm_test_wp_roles']       = array();
+	$GLOBALS['arm_test_wp_roles']         = array();
+	$GLOBALS['arm_test_wp_roles_missing'] = false;
+	// AUD-17: aggregation counters/failures must not leak between tests.
+	$GLOBALS['arm_test_count_users_calls']   = 0;
+	$GLOBALS['arm_test_count_users_failure'] = false;
+	$GLOBALS['arm_test_count_users_roles']   = null;
+	if ( class_exists( 'WP_User_Query' ) ) {
+		\WP_User_Query::$instances = 0;
+	}
 	// WP-1: role-creation race and option-write failure flags must not leak.
 	$GLOBALS['arm_test_add_role_race']           = null;
 	$GLOBALS['arm_test_update_option_fail_next'] = null;
+	$GLOBALS['arm_test_update_option_fail_name'] = null;
 	// WP-2: thrown-exception injection flag must not leak between tests.
 	$GLOBALS['arm_test_wpdb_throw_next']         = null;
 	// WP-6B (Q-001/DATA-002): REST route recorder, capability store and

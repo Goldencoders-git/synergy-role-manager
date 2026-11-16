@@ -12,7 +12,7 @@
  *    'unknown' / low confidence), must never overwrite manual overrides,
  *    and must be a no-op when the table is already populated or the site
  *    has no registered roles.
- *  - AttributionController::list_attribution() must surface the self-heal
+ *  - AttributionController::reconcile() must surface the self-heal
  *    on its REST read path.
  *
  * @package SynergyRoleManager\Tests
@@ -56,9 +56,9 @@ class AttributionSeedTest extends TestCase {
 		$this->seed_roles_only();
 
 		$GLOBALS['arm_test_baseline_db'] = [
-			[ 'item_type' => 'role', 'item_key' => 'editor', 'role_key' => null, 'is_core' => 1 ],
-			[ 'item_type' => 'capability', 'item_key' => 'read', 'role_key' => 'editor', 'is_core' => 1 ],
-			[ 'item_type' => 'capability', 'item_key' => 'edit_posts', 'role_key' => 'editor', 'is_core' => 1 ],
+			[ 'id' => 1, 'item_type' => 'role', 'item_key' => 'editor', 'role_key' => null, 'is_core' => 1 ],
+			[ 'id' => 2, 'item_type' => 'capability', 'item_key' => 'read', 'role_key' => 'editor', 'is_core' => 1 ],
+			[ 'id' => 3, 'item_type' => 'capability', 'item_key' => 'edit_posts', 'role_key' => 'editor', 'is_core' => 1 ],
 		];
 	}
 
@@ -154,16 +154,21 @@ class AttributionSeedTest extends TestCase {
 		$this->assertSame( 0, $this->count_attribution_inserts() );
 	}
 
-	public function test_rest_list_attribution_self_heals_and_is_idempotent(): void {
+	public function test_rest_reconcile_self_heals_and_is_idempotent(): void {
 		$this->seed_roles_and_baseline();
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		// AUD-18: the population work runs on the explicit reconcile action.
+		$response = AttributionController::reconcile( new \WP_REST_Request() );
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertCount( 5, (array) $response->get_data(), 'The REST read must surface the self-heal instead of returning a permanent empty table.' );
 
+		$list = AttributionController::list_attribution( new \WP_REST_Request() );
+		$this->assertSame( 200, $list->get_status() );
+		$this->assertCount( 5, (array) $list->get_data(), 'The reconciled state must be visible instead of a permanent empty table.' );
+
+		AttributionController::reconcile( new \WP_REST_Request() );
 		$second = AttributionController::list_attribution( new \WP_REST_Request() );
 		$this->assertSame( 200, $second->get_status() );
-		$this->assertCount( 5, (array) $second->get_data(), 'Repeated reads do not duplicate rows.' );
+		$this->assertCount( 5, (array) $second->get_data(), 'Repeated reconciles do not duplicate rows.' );
 		$this->assertSame( 5, $this->count_attribution_inserts() );
 	}
 

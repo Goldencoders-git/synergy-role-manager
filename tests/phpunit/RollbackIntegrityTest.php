@@ -83,6 +83,7 @@ class RollbackIntegrityTest extends TestCase {
 	public function test_create_rollback_with_role_present_verifies_removal_and_marks(): void {
 		add_role( 'arm_tmp', 'Temporary', array( 'read' => true ) );
 		OwnedRoleRegistry::register( 'arm_tmp', 'Temporary' );
+		OwnedRoleRegistry::establish_generation( 'arm_tmp' );
 		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_tmp', array(
 			'display_name' => 'Temporary',
 			'capabilities' => array( 'read' => true ),
@@ -313,6 +314,7 @@ class RollbackIntegrityTest extends TestCase {
 	public function test_mark_rolled_back_second_call_reports_zero_rows_not_success(): void {
 		add_role( 'arm_once', 'Once', array( 'read' => true ) );
 		OwnedRoleRegistry::register( 'arm_once', 'Once' );
+		OwnedRoleRegistry::establish_generation( 'arm_once' );
 		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_once', array(
 			'display_name' => 'Once',
 			'capabilities' => array( 'read' => true ),
@@ -335,6 +337,7 @@ class RollbackIntegrityTest extends TestCase {
 	public function test_rollback_with_failing_mark_write_fails_and_stays_retryable(): void {
 		add_role( 'arm_mark', 'Mark', array( 'read' => true ) );
 		OwnedRoleRegistry::register( 'arm_mark', 'Mark' );
+		OwnedRoleRegistry::establish_generation( 'arm_mark' );
 		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_mark', array(
 			'display_name' => 'Mark',
 			'capabilities' => array( 'read' => true ),
@@ -371,6 +374,7 @@ class RollbackIntegrityTest extends TestCase {
 	public function test_rollback_with_lost_mark_race_fails_and_stays_retryable(): void {
 		add_role( 'arm_race', 'Race', array( 'read' => true ) );
 		OwnedRoleRegistry::register( 'arm_race', 'Race' );
+		OwnedRoleRegistry::establish_generation( 'arm_race' );
 		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_race', array(
 			'display_name' => 'Race',
 			'capabilities' => array( 'read' => true ),
@@ -425,5 +429,259 @@ class RollbackIntegrityTest extends TestCase {
 
 		$this->assertFalse( $result['success'] );
 		$this->assertSame( 0, $this->count_rollback_events() );
+	}
+
+	// ----- DATA-016: restored capability values are real booleans --------
+	//
+	// Audit state normally holds booleans, but legacy/imported/corrupted
+	// rows can carry strings. PHP and WordPress treat "false"/"no" as
+	// truthy (non-empty, not "0") strings, so restoring them raw GRANTED
+	// capabilities that were denied before the change. Restoring must never
+	// grant on string truthiness, and incomplete state must fail instead of
+	// guessing.
+
+	private function seed_owned_role( string $key, array $caps ): void {
+		add_role( $key, $key, $caps );
+		OwnedRoleRegistry::register( $key, $key );
+	}
+
+	public function test_update_role_caps_rollback_never_grants_from_string_false(): void {
+		$this->seed_owned_role( 'arm_truthy', array( 'edit_posts' => false ) );
+
+		$result = $this->roll( 'update_role_caps', 'role', 'arm_truthy', array(
+			'capabilities' => array( 'edit_posts' => 'false' ),
+		) );
+
+		$this->assertTrue( $result['success'], $result['message'] );
+		$this->assertFalse(
+			(bool) $GLOBALS['arm_test_roles']['arm_truthy']['capabilities']['edit_posts'],
+			'"false" is a revoke, never a grant.'
+		);
+	}
+
+	public function test_bulk_rollback_never_grants_from_string_false(): void {
+		$this->seed_owned_role( 'arm_truthy2', array( 'edit_posts' => false ) );
+
+		$result = $this->roll( 'bulk_update_matrix', 'capability', 'bulk', array(
+			'arm_truthy2' => array( 'edit_posts' => 'false' ),
+		) );
+
+		$this->assertTrue( $result['success'], $result['message'] );
+		$this->assertFalse( (bool) $GLOBALS['arm_test_roles']['arm_truthy2']['capabilities']['edit_posts'] );
+	}
+
+	public function test_single_cap_rollback_without_had_cap_fails_closed_and_touches_nothing(): void {
+		$this->seed_owned_role( 'arm_partial', array( 'edit_posts' => true ) );
+
+		$result = $this->roll( 'remove_capability', 'capability', 'edit_posts', array(
+			'role' => 'arm_partial',
+			'cap'  => 'edit_posts',
+		) );
+
+		$this->assertFalse( $result['success'], 'Incomplete state is reported, never guessed.' );
+		$this->assertTrue(
+			(bool) $GLOBALS['arm_test_roles']['arm_partial']['capabilities']['edit_posts'],
+			'A missing had_cap must not strip the capability.'
+		);
+	}
+
+	public function test_delete_role_rollback_recreates_caps_as_real_booleans(): void {
+		$this->seed_released_ownership( 'arm_restored', 'Restored' );
+
+		$result = $this->roll( 'delete_role', 'role', 'arm_restored', array(
+			'display_name' => 'Restored',
+			'capabilities' => array( 'edit_posts' => 'false', 'read' => true ),
+		) );
+
+		$this->assertTrue( $result['success'], $result['message'] );
+		$this->assertFalse(
+			(bool) $GLOBALS['arm_test_roles']['arm_restored']['capabilities']['edit_posts'],
+			'The recreated role does not gain a capability stored as "false".'
+		);
+		$this->assertTrue( (bool) $GLOBALS['arm_test_roles']['arm_restored']['capabilities']['read'] );
+	}
+
+	public function test_legitimate_boolean_restore_still_applies(): void {
+		$this->seed_owned_role( 'arm_bool', array( 'edit_posts' => false ) );
+
+		$result = $this->roll( 'update_role_caps', 'role', 'arm_bool', array(
+			'capabilities' => array( 'edit_posts' => true ),
+		) );
+
+		$this->assertTrue( $result['success'], $result['message'] );
+		$this->assertTrue( (bool) $GLOBALS['arm_test_roles']['arm_bool']['capabilities']['edit_posts'] );
+	}
+
+	// ----- AUD-24: an old create_role rollback never deletes a ROLE
+	// ----- GENERATION it did not create (same key, different role).
+
+	/**
+	 * AUD-24 scenario from the owner contract, end to end:
+	 *
+	 *  1. a historical create_role event exists (with the identity evidence
+	 *     the original role had);
+	 *  2. the original role is removed externally;
+	 *  3. a DIFFERENT role is created externally under the same role key;
+	 *  4. the old rollback event is processed;
+	 *  5. the externally recreated role must remain untouched.
+	 */
+	public function test_create_role_rollback_never_deletes_an_externally_recreated_role(): void {
+		// 1) ARM created and owned the original generation.
+		add_role( 'arm_generation', 'Generation One', array( 'read' => true, 'edit_posts' => true ) );
+		OwnedRoleRegistry::register( 'arm_generation', 'Generation One' );
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_generation', array(
+			'display_name' => 'Generation One',
+			'capabilities' => array( 'read' => true, 'edit_posts' => true ),
+		) );
+
+		// 2) The original role disappears externally (ARM's registry lease is
+		//    stale, exactly as in a real external deletion).
+		remove_role( 'arm_generation' );
+		$this->assertArrayNotHasKey( 'arm_generation', $GLOBALS['arm_test_roles'], 'Precondition: the original generation is gone.' );
+
+		// 3) Somebody else creates a DIFFERENT role under the same key.
+		add_role( 'arm_generation', 'Someone Else Admin', array( 'read' => true, 'manage_options' => true ) );
+		$foreign = $GLOBALS['arm_test_roles']['arm_generation'];
+
+		// 4) The historical rollback is processed.
+		$result = RollbackService::rollback( $id );
+
+		// 5) The foreign role is untouched and the rollback refuses.
+		$this->assertFalse( $result['success'], 'A stale create_role rollback must not delete a different role.' );
+		$this->assertSame( 'conflict', $result['failure'] ?? null, 'The refusal is reported as an identity conflict.' );
+		$this->assertArrayHasKey( 'arm_generation', $GLOBALS['arm_test_roles'], 'The externally recreated role must survive.' );
+		$this->assertSame( $foreign, $GLOBALS['arm_test_roles']['arm_generation'], 'Not one capability or the name was changed.' );
+		$this->assertSame( 0, $this->is_rolled_back( $id ), 'A refused rollback leaves the entry retryable (not marked).' );
+	}
+
+	/**
+	 * The legitimate half of the same rule: when the live role still IS the
+	 * generation the audit row recorded, the rollback proceeds normally.
+	 */
+	public function test_create_role_rollback_still_applies_to_the_matching_generation(): void {
+		add_role( 'arm_same_generation', 'Same Generation', array( 'read' => true, 'edit_posts' => true ) );
+		OwnedRoleRegistry::register( 'arm_same_generation', 'Same Generation' );
+		$generation = OwnedRoleRegistry::establish_generation( 'arm_same_generation' );
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_same_generation', array(
+			'display_name'      => 'Same Generation',
+			'capabilities'      => array( 'read' => true, 'edit_posts' => true ),
+			// The shape RolesController::create_role writes.
+			'generation_token'  => $generation,
+		) );
+
+		$result = RollbackService::rollback( $id );
+
+		$this->assertTrue( $result['success'], $result['message'] );
+		$this->assertArrayNotHasKey( 'arm_same_generation', $GLOBALS['arm_test_roles'], 'The matching generation was removed.' );
+		$this->assertSame( 1, $this->is_rolled_back( $id ) );
+	}
+
+	/**
+	 * AUD-24 (Phase 3, the decisive case): an external actor deletes the role
+	 * and re-creates it under the SAME key with the SAME display name and the
+	 * SAME capability map. A content fingerprint cannot tell the two
+	 * generations apart, so the rollback must rely on the generation token
+	 * that lives inside the role entry — and refuse, because a re-creation
+	 * necessarily produced a new entry without it.
+	 */
+	public function test_create_role_rollback_refuses_an_identical_external_recreation(): void {
+		add_role( 'arm_twin', 'Twin Admin', array( 'read' => true, 'manage_options' => true ) );
+		OwnedRoleRegistry::register( 'arm_twin', 'Twin Admin' );
+		$generation = OwnedRoleRegistry::establish_generation( 'arm_twin' );
+		$this->assertNotNull( $generation, 'Precondition: the original generation is provable.' );
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_twin', array(
+			'display_name'     => 'Twin Admin',
+			'capabilities'     => array( 'read' => true, 'manage_options' => true ),
+			'generation_token' => $generation,
+		) );
+
+		// 1) External deletion, then an IDENTICAL re-creation (same key, same
+		//    name, same capabilities) — the content fingerprint matches.
+		remove_role( 'arm_twin' );
+		add_role( 'arm_twin', 'Twin Admin', array( 'read' => true, 'manage_options' => true ) );
+		$foreign = $GLOBALS['arm_test_roles']['arm_twin'];
+		$this->assertArrayNotHasKey( 'arm_generation', $foreign, 'Precondition: re-creation stores a FRESH entry — no generation token, exactly like WP_Roles::add_role().' );
+		$this->assertNull( OwnedRoleRegistry::current_generation( 'arm_twin' ), 'Precondition: the live entry has no provable generation.' );
+
+		$result = RollbackService::rollback( $id );
+
+		$this->assertFalse( $result['success'], 'An identical external re-creation must not be deleted.' );
+		$this->assertSame( 'conflict', $result['failure'] ?? null, 'The refusal names the generation difference.' );
+		$this->assertSame( $foreign, $GLOBALS['arm_test_roles']['arm_twin'], 'The re-created role is byte-for-byte untouched.' );
+		$this->assertSame( 0, $this->is_rolled_back( $id ), 'The entry stays retryable (not marked).' );
+	}
+
+	/**
+	 * AUD-24 fail-closed: the ledger still holds a live lease, but the role
+	 * entry carries no generation token (a role created before generation
+	 * recording existed, or one whose entry was rewritten by another role
+	 * manager). Generation identity cannot be established, so the rollback
+	 * refuses instead of deleting on content equality alone.
+	 */
+	public function test_create_role_rollback_refuses_a_role_without_generation_evidence(): void {
+		add_role( 'arm_legacy', 'Legacy', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_legacy', 'Legacy' );
+		// Deliberately NO establish_generation(): models a pre-Phase-3 role.
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_legacy', array(
+			'display_name' => 'Legacy',
+			'capabilities' => array( 'read' => true ),
+		) );
+
+		$result = RollbackService::rollback( $id );
+
+		$this->assertFalse( $result['success'], 'Unprovable generation identity must fail closed.' );
+		$this->assertSame( 'forbidden', $result['failure'] ?? null );
+		$this->assertArrayHasKey( 'arm_legacy', $GLOBALS['arm_test_roles'], 'The role is untouched.' );
+		$this->assertSame( 0, $this->is_rolled_back( $id ) );
+	}
+
+	/**
+	 * AUD-24 compatibility: ordinary capability edits on a role (the only
+	 * thing update_role/matrix do after creation) must NOT destroy the
+	 * generation token — core's add_cap()/remove_cap() rewrite the entry and
+	 * keep unknown keys. Otherwise a legitimate rollback would start
+	 * refusing after an unrelated capability change.
+	 */
+	public function test_capability_edits_preserve_the_recorded_generation(): void {
+		add_role( 'arm_caps', 'Caps', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_caps', 'Caps' );
+		$generation = OwnedRoleRegistry::establish_generation( 'arm_caps' );
+		$this->assertNotNull( $generation, 'Precondition: the generation is provable.' );
+
+		// Model WP_Roles::add_cap(), which rewrites the stored entry but keeps
+		// every key it does not know about.
+		$GLOBALS['arm_test_roles']['arm_caps']['capabilities']['edit_posts'] = true;
+
+		$this->assertSame( $generation, OwnedRoleRegistry::current_generation( 'arm_caps' ), 'A capability edit does not invalidate the generation.' );
+
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_caps', array(
+			'display_name'     => 'Caps',
+			'capabilities'     => array( 'read' => true ),
+			'generation_token' => $generation,
+		) );
+		// The entry no longer matches the recorded capability map after the
+		// edit, so the CONTENT gate refuses — generation alone never deletes.
+		$result = RollbackService::rollback( $id );
+		$this->assertFalse( $result['success'], 'Content drift still refuses, even with a matching generation.' );
+		$this->assertSame( 'conflict', $result['failure'] ?? null );
+		$this->assertArrayHasKey( 'arm_caps', $GLOBALS['arm_test_roles'] );
+	}
+
+	/**
+	 * AUD-24 fail-closed: a historical row that records neither an explicit
+	 * fingerprint nor the display name + capability map cannot be verified,
+	 * so the rollback refuses instead of deleting on the key alone.
+	 */
+	public function test_create_role_rollback_without_identity_evidence_is_refused(): void {
+		add_role( 'arm_no_evidence', 'No Evidence', array( 'read' => true ) );
+		OwnedRoleRegistry::register( 'arm_no_evidence', 'No Evidence' );
+		$id = $this->seed_audit_entry( 'create_role', 'role', 'arm_no_evidence', array( 'note' => 'legacy row' ) );
+
+		$result = RollbackService::rollback( $id );
+
+		$this->assertFalse( $result['success'], 'Unverifiable identity must fail closed.' );
+		$this->assertSame( 'forbidden', $result['failure'] ?? null );
+		$this->assertArrayHasKey( 'arm_no_evidence', $GLOBALS['arm_test_roles'], 'The unverifiable role is untouched.' );
+		$this->assertSame( 0, $this->is_rolled_back( $id ) );
 	}
 }

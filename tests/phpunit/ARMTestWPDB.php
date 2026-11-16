@@ -77,6 +77,39 @@ class ARMTestWPDB {
             }
             return $empty;
         }
+        // AUD-23: the retained baseline-membership helpers ask the engine a
+        // filtered COUNT (item_type + item_key [+ role_key] + is_core = 1).
+        // Model those predicates — an unfiltered count would make the helper
+        // semantics untestable (every row would answer "yes").
+        if ( preg_match( "/item_type = '?(role|capability)'?/", $query, $type_match ) ) {
+            $item_key = null;
+            if ( preg_match( '/item_key = [\'\"]?([^\s\'\";]+)/', $query, $key_match ) ) {
+                $item_key = $key_match[1];
+            }
+            $role_key = null;
+            if ( preg_match( '/role_key = [\'\"]?([^\s\'\";]+)/', $query, $role_match ) ) {
+                $role_key = $role_match[1];
+            }
+            $core_only = false !== strpos( $query, 'is_core = 1' );
+
+            $count = 0;
+            foreach ( $rows as $row ) {
+                if ( (string) ( $row['item_type'] ?? '' ) !== $type_match[1] ) {
+                    continue;
+                }
+                if ( null !== $item_key && (string) ( $row['item_key'] ?? '' ) !== $item_key ) {
+                    continue;
+                }
+                if ( null !== $role_key && (string) ( $row['role_key'] ?? '' ) !== $role_key ) {
+                    continue;
+                }
+                if ( $core_only && 1 !== (int) ( $row['is_core'] ?? 0 ) ) {
+                    continue;
+                }
+                ++$count;
+            }
+            return $count;
+        }
         return count( $rows );
     }
 
@@ -259,7 +292,8 @@ class ARMTestWPDB {
                     // the migration-backfill contract.
                     // wpdb::prepare() quotes %s values; the model may pass through
                     // either quoting style, so accept both (hex hashes only).
-                    if ( preg_match( "/item_hash = '?([0-9a-f]{32})'?/", (string) $query, $hash_match ) ) {
+                    // AUD-09: the canonical hash is SHA-256 (64 hex chars).
+                    if ( preg_match( "/item_hash = '?([0-9a-f]{64})'?/", (string) $query, $hash_match ) ) {
                         if ( isset( $row['item_hash'] ) ) {
                             if ( $row['item_hash'] === $hash_match[1] ) {
                                 return $row;
@@ -362,8 +396,13 @@ class ARMTestWPDB {
         // Failure modeling: a fake that can ONLY succeed would make every
         // "write must fail" contract test pass for the wrong reason.
         if ( ! empty( $GLOBALS['arm_test_wpdb_fail_next_insert'] ) ) {
+            $mode = $GLOBALS['arm_test_wpdb_fail_next_insert'];
             unset( $GLOBALS['arm_test_wpdb_fail_next_insert'] );
-            $this->last_error = 'Modeled insert failure';
+            // 'duplicate' models the real 1062 race: another request landed
+            // the same row between our hash lookup and our INSERT.
+            $this->last_error = 'duplicate' === $mode
+                ? "Duplicate entry '" . (string) ( $data['item_hash'] ?? '' ) . "' for key 'item_hash_unique'"
+                : 'Modeled insert failure';
             $this->insert_id  = 0;
             return false;
         }
@@ -540,6 +579,9 @@ class ARMTestWPDB {
     }
 
     public function query( $query ) {
+        // SQL journal: lets tests assert ordering of DDL steps that the
+        // in-memory model applies as atomic operations.
+        $GLOBALS['arm_test_queries'][] = (string) $query;
         // WP-2: one-shot thrown-exception injection (same convention as the
         // fail_next flags) — models a storage-layer exception escaping wpdb
         // (real wpdb rarely throws, but third-party DB wrappers/option
@@ -551,6 +593,38 @@ class ARMTestWPDB {
         // v1.1.4 legacy-hash migration modeling: apply the two migration ALTERs
         // to the modeled registries so the idempotency guards and verification
         // observe consistent state.
+        // AUD-12: Cleanup issues retention DELETEs through wpdb::query(),
+        // not delete(), so the one-shot delete-failure flag must be honored
+        // here too — otherwise "a failed retention DELETE is logged and
+        // never claimed as success" cannot be exercised at all.
+        if ( preg_match( '/^\s*DELETE\s+/i', (string) $query )
+            && ! empty( $GLOBALS['arm_test_wpdb_fail_next_delete'] ) ) {
+            unset( $GLOBALS['arm_test_wpdb_fail_next_delete'] );
+            $this->last_error = 'Modeled retention DELETE failure';
+            return false;
+        }
+        if ( preg_match( '/ALTER TABLE ([^ ;]+) DROP INDEX (\w+)/', (string) $query, $m ) ) {
+            $key = $this->table_key( $m[1] );
+            unset( $GLOBALS['arm_test_indexes'][ $key ][ strtolower( $m[2] ) ] );
+            return 1;
+        }
+        // AUD-09: widening CHAR(32) → CHAR(64) is a metadata-only change for
+        // the model (the column inventory is unchanged).
+        if ( preg_match( '/ALTER TABLE ([^ ;]+) MODIFY (?:COLUMN )?item_hash/', (string) $query, $m ) ) {
+            return 1;
+        }
+        // F-02B/AUD-11: the object_key widening is metadata-only too, but the
+        // model must remember the new width — otherwise a rerun would keep
+        // "seeing" the legacy VARCHAR(191) and re-issue the ALTER forever.
+        if ( preg_match( '/ALTER TABLE ([^ ;]+) MODIFY (?:COLUMN )?object_key VARCHAR\((\d+)\)/', (string) $query, $m ) ) {
+            $key = $this->table_key( $m[1] );
+            foreach ( (array) ( $GLOBALS['arm_test_table_columns'][ $key ] ?? array() ) as $idx => $column ) {
+                if ( is_array( $column ) && 'object_key' === ( $column['Field'] ?? null ) ) {
+                    $GLOBALS['arm_test_table_columns'][ $key ][ $idx ]['Type'] = 'varchar(' . (int) $m[2] . ')';
+                }
+            }
+            return 1;
+        }
         if ( preg_match( '/ALTER TABLE ([^ ;]+) ADD COLUMN item_hash/', (string) $query, $m ) ) {
             $key = $this->table_key( $m[1] );
             foreach ( (array) ( $GLOBALS['arm_test_table_columns'][ $key ] ?? null ) as $idx => $name ) {
@@ -559,6 +633,25 @@ class ARMTestWPDB {
                 }
             }
             $GLOBALS['arm_test_table_columns'][ $key ][] = 'item_hash';
+            return 1;
+        }
+        // Non-unique blueprint indexes (object_lookup prefix, rolled_back_lookup)
+        // are modeled with their real column list and prefix lengths.
+        if ( preg_match( '/ALTER TABLE ([^ ;]+) ADD KEY (\w+)\s*\((.+)\)/', (string) $query, $m ) ) {
+            $key      = $this->table_key( $m[1] );
+            $columns  = array();
+            $prefixes = array();
+            foreach ( array_map( 'trim', explode( ',', $m[3] ) ) as $part ) {
+                if ( preg_match( '/^(\w+)(?:\((\d+)\))?$/', $part, $pm ) ) {
+                    $columns[]  = $pm[1];
+                    $prefixes[] = isset( $pm[2] ) && '' !== $pm[2] ? (int) $pm[2] : null;
+                }
+            }
+            $GLOBALS['arm_test_indexes'][ $key ][ strtolower( $m[2] ) ] = array(
+                'columns'  => $columns,
+                'prefixes' => $prefixes,
+                'unique'   => false,
+            );
             return 1;
         }
         if ( preg_match( '/ALTER TABLE ([^ ;]+) ADD UNIQUE KEY (\w+)/', (string) $query, $m ) ) {
@@ -617,7 +710,10 @@ class ARMTestWPDB {
                 ?? array() );
             $rows = array();
             foreach ( $cols as $column ) {
-                $rows[] = array( 'Field' => $column );
+                // A plain string models a column whose type is not reported
+                // (treated as already correct); an array models the real
+                // catalog row, including Type for width-sensitive code.
+                $rows[] = is_array( $column ) ? $column : array( 'Field' => $column );
             }
             return $rows;
         }
@@ -628,8 +724,25 @@ class ARMTestWPDB {
                 return $this->fail_missing( $m[1] );
             }
             $rows = array();
-            foreach ( array_keys( (array) ( $GLOBALS['arm_test_indexes'][ $key ] ?? array() ) ) as $name ) {
-                $rows[] = array( 'Key_name' => $name );
+            foreach ( (array) ( $GLOBALS['arm_test_indexes'][ $key ] ?? array() ) as $name => $meta ) {
+                // A structured entry models a REAL index (one catalog row per
+                // indexed column, with its prefix length). A bare `true`
+                // models the migration's UNIQUE (item_hash) index.
+                if ( is_array( $meta ) && ! empty( $meta['columns'] ) ) {
+                    foreach ( (array) $meta['columns'] as $position => $column ) {
+                        $rows[] = array(
+                            'Key_name'    => $name,
+                            'Non_unique'  => empty( $meta['unique'] ) ? 1 : 0,
+                            'Column_name' => $column,
+                            'Sub_part'    => $meta['prefixes'][ $position ] ?? null,
+                        );
+                    }
+                    continue;
+                }
+                // Every other index this model records is created as UNIQUE
+                // (the migration's only index), so the catalog shape the real
+                // server returns is mirrored including Non_unique.
+                $rows[] = array( 'Key_name' => $name, 'Non_unique' => 0 );
             }
             return $rows;
         }
@@ -691,6 +804,20 @@ class ARMTestWPDB {
     }
 
     public function get_var( $query ) {
+        // Concurrency model for the identity migration (F-02A item 13): the
+        // real migration takes a MySQL advisory lock. '1' = acquired, '0' =
+        // another session holds it, NULL = unsupported.
+        if ( preg_match( '/GET_LOCK\s*\(/i', (string) $query ) ) {
+            if ( ! empty( $GLOBALS['arm_test_migration_lock_busy'] ) ) {
+                return '0';
+            }
+            $GLOBALS['arm_test_migration_lock_held'] = true;
+            return '1';
+        }
+        if ( preg_match( '/RELEASE_LOCK\s*\(/i', (string) $query ) ) {
+            $GLOBALS['arm_test_migration_lock_held'] = false;
+            return '1';
+        }
         // Database::table_exists(): table-existence probe against the modeled
         // arm_test_existing_tables registry.
         if ( preg_match( "/SHOW TABLES LIKE '([^']+)'/", (string) $query, $m ) ) {

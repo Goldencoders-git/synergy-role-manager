@@ -364,6 +364,9 @@ class AttributionEvidenceTest extends TestCase {
 	public function test_rest_surfaces_evaluated_values(): void {
 		$this->seed_mixed_site();
 
+		// AUD-18: population is a WRITE action; the GET only reads.
+		AttributionController::reconcile( new \WP_REST_Request() );
+
 		$response = AttributionController::list_attribution( new \WP_REST_Request() );
 		$this->assertSame( 200, $response->get_status() );
 

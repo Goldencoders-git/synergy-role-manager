@@ -1,0 +1,7 @@
+Date: 2026-11-15 21:12:18 UTC
+PHP 8.2.27 (cli) (built: Dec 17 2024 14:38:40) (ZTS Visual C++ 2019 x64)
+Copyright (c) The PHP Group
+PHPUnit: PHPUnit 9.6.38 by Sebastian Bergmann and contributors.
+Server versions from concurrency logs:
+Concurrency harness — server: 9.1.0 (port 3306)
+Concurrency harness — server: 11.5.2-MariaDB (port 3307)

@@ -72,6 +72,36 @@ class RuleRepositoryTest extends TestCase {
 		$this->assertArrayHasKey( 'error', $result );
 	}
 
+	/**
+	 * DATA-016 regression: a MAP-shaped conditions payload (JSON object
+	 * instead of list) must not crash validation with a TypeError. The
+	 * contract for malformed payloads is a clean validation result, never
+	 * an uncaught PHP error / HTTP 500.
+	 */
+	public function testMapShapedConditionsAreValidatedWithoutTypeError(): void {
+		$valid = [ 'type' => 'time', 'value' => [ 'start_time' => '09:00', 'end_time' => '17:00' ] ];
+
+		$result = RuleRepository::create(
+			$this->validPayload( [ 'conditions' => [ 'night_shift' => $valid ] ] )
+		);
+
+		$this->assertArrayNotHasKey( 'error', $result, 'A map-shaped container is validated by position, not fatal.' );
+		$this->assertGreaterThan( 0, $result['id'] );
+
+		// A malformed VALUE inside a map-shaped container is a normal
+		// per-condition validation failure (numbered by position).
+		$result = RuleRepository::create(
+			$this->validPayload( [ 'conditions' => [ 'night_shift' => 'not-a-condition' ] ] )
+		);
+
+		$this->assertArrayHasKey( 'error', $result );
+		$this->assertSame(
+			'شرط شماره 1 نامعتبر است.',
+			$result['error'],
+			'The failing condition is named by its position.'
+		);
+	}
+
 	public function testAcceptsValidMixedCaseCapabilityKey(): void {
 		// "Edit_Posts-v2.x" must be accepted AS-IS - never silently
 		// transformed into a different identifier by sanitize_key().

@@ -265,6 +265,54 @@ class AttributionRestContractTest extends TestCase {
 		$this->assertSame( 'arm_baseline_add_failed', $response->get_error_code() );
 	}
 
+	/**
+	 * F-02A (Phase 4): the PRODUCTION duplicate-write path for a baseline row.
+	 *
+	 * The unique identity index on core_baseline.item_hash is what stops a
+	 * second row for one logical identity; the endpoint must then fail loudly
+	 * (503 arm_baseline_add_failed) rather than report a fictitious 201, and it
+	 * must leave the existing row — and its provenance — untouched. The
+	 * modeled engine rejection (mode 'duplicate', i.e. the real 1062 outcome)
+	 * is injected because the wpdb double does not itself enforce the unique
+	 * index on arm_core_baseline.
+	 */
+	public function test_duplicate_identity_add_is_refused_without_second_row_or_overlay(): void {
+		test_set_wp_role( 'editor', array( 'read' => true ) );
+
+		$first = AttributionController::add_baseline_entry(
+			$this->request( array(
+				'item_type'    => 'role',
+				'item_key'     => 'editor',
+				'is_core'      => false,
+				'source_label' => 'manual:first assertion',
+			) )
+		);
+		$this->assertInstanceOf( \WP_REST_Response::class, $first );
+		$this->assertSame( 201, $first->get_status() );
+		$this->assertCount( 1, $this->baseline_rows(), 'Precondition: one baseline row for this identity.' );
+
+		$before = $this->baseline_rows();
+
+		// The engine rejects the second insert for the same item_hash (1062).
+		$GLOBALS['arm_test_wpdb_fail_next_insert'] = 'duplicate';
+
+		$second = AttributionController::add_baseline_entry(
+			$this->request( array(
+				'item_type'    => 'role',
+				'item_key'     => 'editor',
+				'is_core'      => true,
+				'source_label' => 'manual:conflicting assertion',
+			) )
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $second, 'A refused duplicate is never reported as a created entry.' );
+		$this->assertSame( 503, $second->get_error_status() );
+		$this->assertSame( 'arm_baseline_add_failed', $second->get_error_code() );
+
+		$this->assertCount( 1, $this->baseline_rows(), 'No second row for the same identity.' );
+		$this->assertSame( $before, $this->baseline_rows(), 'The existing row is not rewritten or re-adopted.' );
+	}
+
 	/** AF-01: a manual add for an item that is NOT registered records the baseline row but invents no attribution. */
 	public function test_add_entry_for_unregistered_item_creates_no_attribution(): void {
 		$response = AttributionController::add_baseline_entry(
@@ -423,15 +471,19 @@ class AttributionRestContractTest extends TestCase {
 		$this->fail( 'attribution row missing' );
 	}
 
-	/** DATA-006 (1/3): a nonexistent baseline ID is a 5xx failure, never a fake success. */
+	/**
+	 * DATA-006 (1/3): a nonexistent baseline ID is a failure, never a fake
+	 * success. AUD-05/AUD-16 map a missing target to 404 (missing resource),
+	 * not to a 500 internal failure — the two causes stay distinguishable.
+	 */
 	public function test_override_nonexistent_baseline_id_is_failure_not_success(): void {
 		$this->seed_overridable_baseline( 1 );
 
 		$response = AttributionController::override_baseline_entry( $this->override_request( 7 ) );
 
 		$this->assertInstanceOf( \WP_Error::class, $response );
-		$this->assertSame( 'arm_override_failed', $response->get_error_code() );
-		$this->assertSame( 500, $response->get_error_status() );
+		$this->assertSame( 'arm_baseline_not_found', $response->get_error_code() );
+		$this->assertSame( 404, $response->get_error_status() );
 
 		// Nothing was written for a phantom request.
 		$this->assertCount( 0, (array) $GLOBALS['arm_test_updates'], 'No baseline or attribution write was attempted for a nonexistent id.' );

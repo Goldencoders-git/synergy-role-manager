@@ -175,9 +175,9 @@ class TranslationContractsTest extends TestCase {
 		$plugin = self::read( 'synergy-role-manager.php' );
 		$readme = self::read( 'readme.txt' );
 
-		$this->assertStringContainsString( "define( 'ARM_VERSION', '1.1.13' )", $plugin );
-		$this->assertMatchesRegularExpression( '/^\s*\*\s*Version:\s+1\.1\.13$/m', $plugin );
-		$this->assertMatchesRegularExpression( '/^Stable tag:\s+1\.1\.13$/m', $readme );
+		$this->assertStringContainsString( "define( 'ARM_VERSION', '1.1.14' )", $plugin );
+		$this->assertMatchesRegularExpression( '/^\s*\*\s*Version:\s+1\.1\.14$/m', $plugin );
+		$this->assertMatchesRegularExpression( '/^Stable tag:\s+1\.1\.14$/m', $readme );
 	}
 
 	/**

@@ -198,4 +198,33 @@ class RoleCreateOwnershipContractTest extends TestCase {
 		$this->assertTrue( OwnedRoleRegistry::owns( 'arm_orphan_risk' ) );
 		$this->assertSame( array( 'create_role' ), $this->audit_actions() );
 	}
+
+	/**
+	 * AUD-24 (Phase 3): the OWNERSHIP write succeeds but the GENERATION stamp
+	 * (a write to the roles option) fails. A role whose generation cannot be
+	 * proven must not be left behind as "managed": it is removed, the lease
+	 * is released, nothing is audited as created, and no create_role rollback
+	 * can ever delete a role it cannot identify.
+	 */
+	public function test_generation_stamp_failure_rolls_back_and_releases_the_lease(): void {
+		$GLOBALS['arm_test_update_option_fail_name'] = 'wp_user_roles';
+
+		$response = RolesController::create_role(
+			$this->request( array( 'role_key' => 'arm_unprovable', 'display_name' => 'Unprovable' ) )
+		);
+
+		$this->assertWPErrorWith( $response, 'arm_role_registration_failed', 500, 'A role without provable generation is never reported as created.' );
+		$this->assertArrayNotHasKey( 'arm_unprovable', $GLOBALS['arm_test_roles'], 'The unprovable role was removed.' );
+		$this->assertFalse( OwnedRoleRegistry::owns( 'arm_unprovable' ), 'No live lease survives the rollback.' );
+		$this->assertTrue( OwnedRoleRegistry::was_owned( 'arm_unprovable' ), 'The ledger records what actually happened: ARM created it, then removed it.' );
+		$this->assertSame( array(), $this->audit_actions(), 'No create_role audit row is written for a rolled-back creation.' );
+
+		// Retry with healthy storage proves the rollback left no residue.
+		$retry = RolesController::create_role(
+			$this->request( array( 'role_key' => 'arm_unprovable', 'display_name' => 'Provable' ) )
+		);
+		$this->assertInstanceOf( \WP_REST_Response::class, $retry );
+		$this->assertSame( 201, $retry->get_status() );
+		$this->assertNotNull( OwnedRoleRegistry::current_generation( 'arm_unprovable' ), 'The retry establishes a provable generation.' );
+	}
 }

@@ -1,19 +1,21 @@
 <?php
 /**
- * WP-6E (H5): the Role Origins endpoint must provide complete, current
- * coverage for every identity currently registered in WordPress — without
- * depending on activation, upgrade, manual action, or the daily cron.
+ * WP-6E (H5) coverage, AUD-18 ownership: the Origins view must be complete
+ * for every identity currently registered in WordPress, and the pass that
+ * guarantees it must never run behind a GET.
  *
  * Safety contract of the coverage mechanism under test:
  *  - ADDITIVE ONLY: fills ONLY identities that exist in WordPress but have
  *    no attribution row, using the same layer-3 evidence rule as the daily
  *    reconciliation (canonical set x baseline presence; never invented).
- *  - ZERO destructive effect on GET: nothing is deleted, no lifecycle
- *    event is written, existing rows — manual overrides and layer-1/2
- *    evidence included — are never touched.
- *  - Idempotent: a repeated read fills nothing.
- *  - Honest on failure: a failed fill is logged; the endpoint still serves
- *    the current rows and never fabricates the missing ones.
+ *  - ZERO destructive effect: nothing is deleted, no lifecycle event is
+ *    written, existing rows — manual overrides and layer-1/2 evidence
+ *    included — are never touched.
+ *  - OWNED BY THE WRITE PATH (AUD-18): the fill runs on the explicit
+ *    reconcile action and on activation/cron. GET /attribution is
+ *    READ-ONLY and is asserted to perform no write at all.
+ *  - Idempotent: a repeated pass fills nothing.
+ *  - Honest on failure: a failed fill is logged and never fabricated.
  *
  * @package SynergyRoleManager\Tests
  */
@@ -44,6 +46,56 @@ class AttributionCoverageContractTest extends TestCase {
 		$GLOBALS['arm_test_role_user_counts'] = array();
 		$GLOBALS['wpdb']                      = new \ARMTests\ARMTestWPDB();
 		$GLOBALS['_SERVER']['REMOTE_ADDR']    = '203.0.113.10';
+	}
+
+	/**
+	 * AUD-18: the coverage fill is a WRITE and belongs to the explicit
+	 * reconcile path, never to the GET. These tests exercise the fill
+	 * mechanism through that path, then read the rows back.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	private function fill_coverage(): \WP_REST_Response {
+		$this->run_coverage();
+		return new \WP_REST_Response( \SynergyRoleManager\Tracking\AttributionResolver::get_all_attributions() ?? array(), 200 );
+	}
+
+	/**
+	 * AUD-18: the write pass itself, exactly as the reconcile action runs it.
+	 */
+	private function run_coverage(): void {
+		\SynergyRoleManager\Tracking\AttributionResolver::ensure_coverage();
+	}
+
+	/**
+	 * AUD-18 (read-only GET): the Origins read must not write anything.
+	 *
+	 * A role registered after the last reconciliation has no attribution row;
+	 * reading the list must NOT create it, must not repair the schema and
+	 * must not touch existing rows. It must simply return what exists.
+	 */
+	public function test_get_is_read_only_and_creates_no_rows(): void {
+		$this->seed_partial_state();
+
+		$before = $GLOBALS['arm_test_attribution_db'];
+		$before_inserts = count( (array) $GLOBALS['arm_test_inserts'] );
+
+		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+
+		$this->assertInstanceOf( \WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+
+		$this->assertSame( $before, $GLOBALS['arm_test_attribution_db'], 'GET must not mutate attribution storage.' );
+		$this->assertSame(
+			$before_inserts,
+			count( (array) $GLOBALS['arm_test_inserts'] ),
+			'GET must issue no INSERT at all.'
+		);
+		$this->assertCount( 0, $this->rows_for_role( 'shop_manager' ), 'A GET never fabricates the missing identity; the reconcile action does.' );
+
+		// The explicit write path still provides the coverage.
+		$this->run_coverage();
+		$this->assertCount( 1, $this->rows_for_role( 'shop_manager' ) );
 	}
 
 	private function rows_for_role( string $role_key ): array {
@@ -90,7 +142,7 @@ class AttributionCoverageContractTest extends TestCase {
 	public function test_partially_populated_state_gains_additive_coverage(): void {
 		$this->seed_partial_state();
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $response );
 		$this->assertSame( 200, $response->get_status() );
@@ -116,10 +168,10 @@ class AttributionCoverageContractTest extends TestCase {
 	public function test_repeated_reads_fill_nothing_and_keep_shape(): void {
 		$this->seed_partial_state();
 
-		AttributionController::list_attribution( new \WP_REST_Request() );
+		$this->fill_coverage();
 		$after_first = $GLOBALS['arm_test_attribution_db'];
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 		$this->assertSame( 200, $response->get_status() );
 
 		$this->assertSame( count( $after_first ), count( $GLOBALS['arm_test_attribution_db'] ), 'A repeated read must not create duplicate identity rows.' );
@@ -146,7 +198,7 @@ class AttributionCoverageContractTest extends TestCase {
 			'is_manually_overridden'  => 1,
 		);
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 		$this->assertSame( 200, $response->get_status() );
 
 		// The manual override row is byte-for-byte intact.
@@ -167,7 +219,7 @@ class AttributionCoverageContractTest extends TestCase {
 	public function test_missing_capability_rows_are_filled_additively(): void {
 		$this->seed_partial_state();
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 		$this->assertSame( 200, $response->get_status() );
 
 		$cap_rows = array();
@@ -194,7 +246,7 @@ class AttributionCoverageContractTest extends TestCase {
 		// filled.
 		$GLOBALS['arm_test_wpdb_fail_next_insert'] = true;
 
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $response, 'A failed fill must not crash the read.' );
 		$this->assertSame( 200, $response->get_status() );
@@ -211,7 +263,7 @@ class AttributionCoverageContractTest extends TestCase {
 		$this->assertSame( 'low', $rows['role|shop_manager|']['confidence'] );
 
 		// The next request retries exactly the missing identity.
-		$response = AttributionController::list_attribution( new \WP_REST_Request() );
+		$response = $this->fill_coverage();
 		$this->assertSame( 200, $response->get_status() );
 
 		$rows = array();

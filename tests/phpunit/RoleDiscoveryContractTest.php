@@ -23,6 +23,7 @@ namespace ARMTests;
 use SynergyRoleManager\Core\OwnedRoleRegistry;
 use SynergyRoleManager\Rest\AttributionController;
 use SynergyRoleManager\Rest\CapabilitiesController;
+use SynergyRoleManager\Rest\MatrixController;
 use SynergyRoleManager\Rest\RolesController;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,7 @@ require_once dirname(__DIR__, 2) . '/src/Rest/RestServer.php';
 require_once dirname(__DIR__, 2) . '/src/Rest/AttributionController.php';
 require_once dirname(__DIR__, 2) . '/src/Rest/RolesController.php';
 require_once dirname(__DIR__, 2) . '/src/Rest/CapabilitiesController.php';
+require_once dirname(__DIR__, 2) . '/src/Rest/MatrixController.php';
 
 class RoleDiscoveryContractTest extends TestCase {
 
@@ -144,6 +146,87 @@ class RoleDiscoveryContractTest extends TestCase {
 	}
 
 	// ----- E2: coverage work never distorts discovery -----------------------
+
+	// ----- AUD-17: /roles listing is bounded -------------------------------
+
+	/**
+	 * AUD-17: pagination is OPT-IN, so the existing contract (a bare array of
+	 * every role) is preserved for current clients while a caller can request
+	 * a bounded page.
+	 */
+	public function test_roles_listing_keeps_the_unbounded_default_and_slices_when_asked(): void {
+		$default = RolesController::list_roles( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_REST_Response::class, $default );
+		$this->assertCount( 5, $default->get_data(), 'No per_page → the historical complete list.' );
+
+		$page_one = RolesController::list_roles( new \WP_REST_Request( array( 'per_page' => 2 ) ) )->get_data();
+		$this->assertCount( 2, $page_one );
+		$this->assertSame( array_slice( $default->get_data(), 0, 2 ), $page_one, 'A page is a slice of the same stable order.' );
+
+		$page_two = RolesController::list_roles( new \WP_REST_Request( array( 'per_page' => 2, 'page' => 2 ) ) )->get_data();
+		$this->assertCount( 2, $page_two );
+		$this->assertSame( array_slice( $default->get_data(), 2, 2 ), $page_two );
+		$this->assertSame( array(), array_intersect( array_column( $page_one, 'role_key' ), array_column( $page_two, 'role_key' ) ), 'Pages do not overlap.' );
+
+		$this->assertCount( 1, RolesController::list_roles( new \WP_REST_Request( array( 'per_page' => 2, 'page' => 3 ) ) )->get_data() );
+	}
+
+	public function test_roles_listing_rejects_invalid_pagination_and_caps_the_page_size(): void {
+		foreach ( array( '0', '-3', 'abc', '' ) as $invalid ) {
+			$response = RolesController::list_roles( new \WP_REST_Request( array( 'per_page' => $invalid ) ) );
+			if ( '' === $invalid ) {
+				// An empty value means "not supplied" (documented opt-in default).
+				$this->assertInstanceOf( \WP_REST_Response::class, $response );
+				continue;
+			}
+			$this->assertInstanceOf( \WP_Error::class, $response, "per_page={$invalid} must be rejected, not silently unbounded." );
+			$this->assertSame( 400, $response->get_error_data()['status'] );
+		}
+
+		$response = RolesController::list_roles( new \WP_REST_Request( array( 'per_page' => 500 ) ) );
+		$this->assertInstanceOf( \WP_REST_Response::class, $response, 'An oversized page is capped, not rejected.' );
+		$this->assertLessThanOrEqual( 100, count( $response->get_data() ) );
+	}
+
+	// ----- AUD-07: missing storage is never iterated as null ----------------
+
+	/**
+	 * A missing/unreadable role registry must answer an honest EMPTY state on
+	 * both read controllers — never `foreach (null)` (warning + silently
+	 * "authoritative" empty answer) and never a fatal.
+	 */
+	public function test_missing_role_registry_answers_an_honest_empty_state(): void {
+		$GLOBALS['arm_test_wp_roles_missing'] = true;
+
+		$capabilities = CapabilitiesController::list_capabilities( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_REST_Response::class, $capabilities );
+		$this->assertSame( 200, $capabilities->get_status() );
+		$this->assertSame( array(), $capabilities->get_data(), 'No warnings, no fabricated capabilities.' );
+
+		$matrix = MatrixController::get_matrix( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_REST_Response::class, $matrix );
+		$this->assertSame( 200, $matrix->get_status() );
+		$data = $matrix->get_data();
+		$this->assertSame( array(), $data['roles'], 'The matrix does not iterate a null registry.' );
+	}
+
+	/**
+	 * A missing attribution TABLE is a storage failure (503), not the empty
+	 * state a genuine zero-row table produces.
+	 */
+	public function test_missing_attribution_table_is_a_storage_failure_not_empty(): void {
+		unset( $GLOBALS['arm_test_existing_tables']['source_attribution'] );
+
+		$capabilities = CapabilitiesController::list_capabilities( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_Error::class, $capabilities, 'Unreadable attribution storage must not read as "no capabilities".' );
+		$this->assertSame( 503, $capabilities->get_error_data()['status'] );
+		$this->assertSame( 'arm_storage_unavailable', $capabilities->get_error_code() );
+
+		$matrix = MatrixController::get_matrix( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_Error::class, $matrix );
+		$this->assertSame( 503, $matrix->get_error_data()['status'] );
+		$this->assertSame( 'arm_storage_unavailable', $matrix->get_error_code() );
+	}
 
 	public function test_attribution_coverage_does_not_filter_or_reorder_discovery(): void {
 		$before = RolesController::list_roles( new \WP_REST_Request() );
