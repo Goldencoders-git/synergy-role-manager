@@ -39,13 +39,20 @@ foreach ( $tables as $table ) {
 delete_option( 'arm_db_version' );
 delete_option( 'arm_settings' );
 delete_option( 'arm_baseline_captured' );
-// Phase 3.2 (P3.1-02): ownership evidence is plugin-owned trust state and
-// must not survive uninstall. A stale registry would make roles the NEXT
-// installation never created look owned-in-this-lifecycle. The roles and
-// capabilities themselves are intentionally left untouched — this only
-// removes ARM's trust ledger about them.
-delete_option( 'arm_owned_roles' );
-// AF-08 diagnostic state: equally plugin-owned, equally must not leak.
+// AUD-20 (corrected): the ownership/adoption ledger is deliberately
+// PRESERVED. Roles and capabilities survive an uninstall (WordPress keeps
+// them), so the ledger that distinguishes "created by this plugin" from
+// "adopted" and "externally managed" is the only record of that
+// distinction. Deleting it would silently destroy evidence that cannot be
+// reconstructed and would leave the surviving roles unattributable on a
+// later reinstall. The ledger carries no site-breaking state: a fresh
+// installation that never created a role still owns nothing.
+//
+// (The previous policy deleted `arm_owned_roles` here; that contradicted
+// the owner requirement to preserve ownership/adoption evidence.)
+
+// AF-08 diagnostic state: transient, per-request repair state — safe to
+// remove.
 delete_option( 'arm_schema_error' );
 
 // Clean up for multisite installs where the plugin may have been network-activated.
@@ -64,9 +71,9 @@ if ( is_multisite() ) {
 		delete_option( 'arm_db_version' );
 		delete_option( 'arm_settings' );
 		delete_option( 'arm_baseline_captured' );
-		// Phase 3.2 (P3.1-02): same ownership-evidence + diagnostic cleanup
-		// on every network site (same options are per-site in wp_options).
-		delete_option( 'arm_owned_roles' );
+		// AUD-20: ownership/adoption evidence is preserved on every network
+		// site as well (see the single-site note above) — only transient
+		// diagnostic state is removed.
 		delete_option( 'arm_schema_error' );
 
 		restore_current_blog();

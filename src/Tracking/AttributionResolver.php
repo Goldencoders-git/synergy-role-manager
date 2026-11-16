@@ -351,86 +351,79 @@ class AttributionResolver {
 			return;
 		}
 
-		// The write was rejected (UNIQUE (item_hash) collision or DB error).
-		// Locate the identity by FULL stored values, server-side — never by
-		// hash — so a colliding distinct identity can never be mistaken for
-		// this one.
-		$existing = self::find_row_by_full_identity( $item_type, $item_key, $role_key );
-		$hash     = isset( $row_data['item_hash'] )
-			? (string) $row_data['item_hash']
-			: Database::item_hash( $item_type, $item_key, $role_key );
+		// The write was rejected. Distinguish the ONLY case that is a
+		// legitimate duplicate (F-02A items 9-12):
+		//
+		//  1. the driver reported a duplicate-key violation (1062),
+		//  2. and a row with the SAME three identity fields already exists.
+		//
+		// Then the request is idempotent: the existing record is the answer
+		// and it is returned UNCHANGED — no insert, no update, no hash
+		// rewrite, no "self-heal". A hash that maps to a DIFFERENT identity
+		// is an integrity error, and any other database failure is reported
+		// as a storage failure; neither may be presented as successful
+		// duplicate handling.
+		$hash = isset( $row_data['item_hash'] ) ? (string) $row_data['item_hash'] : '';
+		$error = isset( $wpdb->last_error ) ? (string) $wpdb->last_error : '';
 
-		if ( is_array( $existing ) ) {
-			// The identity already exists under a stale or empty stored hash
-			// (e.g. an interrupted migration backfill): overlay the payload and
-			// self-heal the hash instead of creating a duplicate identity row.
-			$known_formats = array(
-				'source_type'            => '%s',
-				'source_name'            => '%s',
-				'confidence'             => '%s',
-				'resolved_by_layer'      => '%s',
-				'is_manually_overridden' => '%d',
-				'last_resolved_at'       => '%s',
-			);
-
-			$payload        = array();
-			$payload_format = array();
-			foreach ( $known_formats as $column => $column_format ) {
-				if ( array_key_exists( $column, $row_data ) ) {
-					$payload[ $column ] = ( 0 === strcmp( 'is_manually_overridden', $column ) ? (int) $row_data[ $column ] : $row_data[ $column ] );
-					$payload_format[]   = $column_format;
-				}
-			}
-
-			if ( array() !== $payload ) {
-				$wpdb->update(
-					$table,
-					$payload,
-					array( 'id' => (int) $existing['id'] ),
-					$payload_format,
-					array( '%d' )
-				);
-			}
-
-			if ( isset( $row_data['item_hash'] )
-				&& (string) ( $existing['item_hash'] ?? '' ) !== (string) $row_data['item_hash'] ) {
-				$wpdb->update(
-					$table,
-					array( 'item_hash' => (string) $row_data['item_hash'] ),
-					array( 'id' => (int) $existing['id'] ),
-					array( '%s' ),
-					array( '%d' )
-				);
-			}
-
+		if ( ! self::is_duplicate_key_error( $error ) ) {
 			error_log(
 				sprintf(
-					'[Advanced Role Manager] source_attribution: insert for item_type=%s item_key=%s role_key=%s, hash=%s was rejected (%s); self-healed the existing row id=%d by full-value lookup so no duplicate identity row was created.',
+					'[synergy-role-manager] source_attribution: insert for item_type=%s item_key=%s role_key=%s failed with a NON-DUPLICATE database error (%s); the attribution is NOT recorded and no duplicate handling is claimed.',
 					$item_type,
 					$item_key,
 					var_export( $role_key, true ),
-					$hash,
-					(string) $wpdb->last_error,
-					(int) $existing['id']
+					$error
 				)
 			);
 			return;
 		}
 
-		// No matching row exists: a genuine hash collision (astronomically
-		// unlikely, but modeled) or a hard DB failure. The attribution stays
-		// UNWRITTEN — fail loudly; the resolver's later lookups keep reporting
-		// this item honestly as unknown rather than attributing it wrongly.
+		// Re-read and verify the three identity fields (F-02A item 10).
+		$existing = self::find_row_by_full_identity( $item_type, $item_key, $role_key );
+
+		if ( is_array( $existing ) ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] source_attribution: duplicate insert for item_type=%s item_key=%s role_key=%s ignored — row id=%d already holds this exact identity. The existing record and its hash are left unchanged.',
+					$item_type,
+					$item_key,
+					var_export( $role_key, true ),
+					(int) ( $existing['id'] ?? 0 )
+				)
+			);
+			return;
+		}
+
+		// Duplicate key without a matching identity: the UNIQUE payload maps
+		// to a different logical identity. That is an integrity error, never
+		// a success (F-02A item 11).
 		error_log(
 			sprintf(
-				'[Advanced Role Manager] source_attribution: insert for item_type=%s item_key=%s role_key=%s with hash=%s was REJECTED (%s) and no row with the full identity exists — the attribution is not recorded. If this recurs, verify the item_hash unique enforcement and the arm_schema_error option.',
+				'[synergy-role-manager] source_attribution INTEGRITY ERROR: duplicate key for hash=%s belongs to a different logical identity than item_type=%s item_key=%s role_key=%s. The attribution is not recorded; inspect the item_hash index and the stored row.',
+				$hash,
 				$item_type,
 				$item_key,
-				var_export( $role_key, true ),
-				$hash,
-				(string) $wpdb->last_error
+				var_export( $role_key, true )
 			)
 		);
+	}
+
+	/**
+	 * Whether a wpdb error string reports a duplicate-key violation.
+	 *
+	 * WordPress exposes no errno, so the driver text is matched explicitly
+	 * (MySQL: "Duplicate entry ... for key", SQLSTATE 23000 / errno 1062).
+	 * Anything else is a storage failure, not a duplicate (F-02A item 12).
+	 *
+	 * @param string $error wpdb last_error.
+	 * @return bool
+	 */
+	private static function is_duplicate_key_error( string $error ): bool {
+		return '' !== $error
+			&& ( false !== stripos( $error, 'Duplicate entry' )
+				|| false !== strpos( $error, '1062' )
+				|| false !== stripos( $error, 'Duplicate key name' ) );
 	}
 
 	/**
@@ -1175,10 +1168,17 @@ class AttributionResolver {
 	 * Invalidates any in-memory caching (placeholder for future object-cache
 	 * integration). Called whenever a manual baseline override happens.
 	 */
+	/**
+	 * Invalidates in-memory resolver state and NOTHING ELSE (AUD-13).
+	 *
+	 * This method used to also call reconcile_all(), so its name promised a
+	 * cache operation while it performed a full write pass. Callers that
+	 * wanted both (e.g. CoreBaselineReference::add_manual_entry()) then
+	 * called reconcile_all() explicitly right after it — running the whole
+	 * reconciliation TWICE per write. Reconciliation is now the caller's
+	 * explicit decision; this method is idempotent and cheap.
+	 */
 	public static function invalidate_cache(): void {
 		self::$cache_invalidated = true;
-		// Trigger a reconciliation pass immediately rather than waiting for
-		// the daily cron, so the UI reflects the change right away.
-		self::reconcile_all();
 	}
 }

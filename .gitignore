@@ -13,6 +13,8 @@
 # Logs
 npm-debug.log*
 *.log
+.freebuff
+.phpunit.result.cache
 
 # Local env
 .env

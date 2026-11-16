@@ -19,6 +19,7 @@
 namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Core\InputValidator;
 use SynergyRoleManager\Rules\RuleRepository;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -154,11 +155,22 @@ class RulesController {
 	}
 
 	public static function get_rule( WP_REST_Request $request ) {
-		$rule = RuleRepository::get( (int) $request->get_param( 'id' ) );
+		// AUD-10: a storage failure is NOT "rule not found" — 503 vs 404.
+		$found = RuleRepository::find( (int) $request->get_param( 'id' ) );
 
-		if ( ! $rule ) {
+		if ( 'error' === $found['status'] ) {
+			return new WP_Error(
+				'arm_rule_storage_unavailable',
+				__( 'خواندن قانون ممکن نشد؛ جدول قوانین در پایگاه داده در دسترس نیست.', 'synergy-role-manager' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		if ( 'missing' === $found['status'] ) {
 			return new WP_Error( 'arm_rule_not_found', __( 'قانون یافت نشد.', 'synergy-role-manager' ), array( 'status' => 404 ) );
 		}
+
+		$rule = $found['rule'];
 
 		$rule['conditions'] = json_decode( (string) $rule['conditions_json'], true );
 		if ( ! is_array( $rule['conditions'] ) ) {
@@ -171,7 +183,15 @@ class RulesController {
 	}
 
 	public static function create_rule( WP_REST_Request $request ) {
+		$active = self::validated_is_active( $request );
+		if ( $active instanceof WP_Error ) {
+			return $active;
+		}
+
 		$data = self::extract_payload( $request );
+		if ( null !== $active ) {
+			$data['is_active'] = $active;
+		}
 
 		$result = RuleRepository::create( $data );
 
@@ -186,6 +206,9 @@ class RulesController {
 			if ( ( $result['failure'] ?? '' ) === 'db_write' ) {
 				return new WP_Error( 'arm_rule_persistence_error', $result['error'], array( 'status' => 500 ) );
 			}
+			if ( ( $result['failure'] ?? '' ) === 'db_read' ) {
+				return new WP_Error( 'arm_rule_storage_unavailable', $result['error'], array( 'status' => 503 ) );
+			}
 			return new WP_Error( 'arm_rule_invalid', $result['error'], array( 'status' => 400 ) );
 		}
 
@@ -193,8 +216,16 @@ class RulesController {
 	}
 
 	public static function update_rule( WP_REST_Request $request ) {
-		$id   = (int) $request->get_param( 'id' );
+		$id     = (int) $request->get_param( 'id' );
+		$active = self::validated_is_active( $request );
+		if ( $active instanceof WP_Error ) {
+			return $active;
+		}
+
 		$data = self::extract_payload( $request );
+		if ( null !== $active ) {
+			$data['is_active'] = $active;
+		}
 
 		$result = RuleRepository::update( $id, $data );
 
@@ -210,6 +241,9 @@ class RulesController {
 			if ( ( $result['failure'] ?? '' ) === 'db_write' ) {
 				return new WP_Error( 'arm_rule_persistence_error', $result['error'], array( 'status' => 500 ) );
 			}
+			if ( ( $result['failure'] ?? '' ) === 'db_read' ) {
+				return new WP_Error( 'arm_rule_storage_unavailable', $result['error'], array( 'status' => 503 ) );
+			}
 			return new WP_Error( 'arm_rule_invalid', $result['error'], array( 'status' => 400 ) );
 		}
 
@@ -217,12 +251,27 @@ class RulesController {
 	}
 
 	public static function delete_rule( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$id = (int) $request->get_param( 'id' );
-		$rule = RuleRepository::get( $id );
+		$id    = (int) $request->get_param( 'id' );
+		$found = RuleRepository::find( $id );
 
-		if ( ! $rule ) {
+		// AUD-16: a missing rule is a 404 with the SAME response envelope the
+		// delete endpoint has always documented ({ deleted: false }) — the
+		// frontend branches on that payload, so the status is corrected while
+		// the shape is preserved. Unreadable storage is a 503, never a
+		// fictitious "missing".
+		if ( 'error' === $found['status'] ) {
+			return new WP_Error(
+				'arm_rule_storage_unavailable',
+				__( 'خواندن قانون ممکن نشد؛ جدول قوانین در پایگاه داده در دسترس نیست.', 'synergy-role-manager' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		if ( 'missing' === $found['status'] ) {
 			return new WP_REST_Response( array( 'deleted' => false ), 404 );
 		}
+
+		$rule = $found['rule'];
 
 		// DATA-014: the repository's array contract distinguishes a genuine
 		// database failure (500 — the delete did NOT happen and saying
@@ -238,6 +287,7 @@ class RulesController {
 					array( 'status' => 500 )
 				);
 			}
+			// The vanished-race keeps the same documented 404 payload.
 			return new WP_REST_Response( array( 'deleted' => false ), 404 );
 		}
 
@@ -264,6 +314,30 @@ class RulesController {
 		}
 
 		return new WP_REST_Response( $response, 200 );
+	}
+
+	/**
+	 * AUD-02: `is_active` is validated at the REST boundary with the shared
+	 * strict contract, so a form-encoded "false" is FALSE rather than truthy.
+	 *
+	 * @return bool|null|WP_Error Null when the field was not submitted.
+	 */
+	private static function validated_is_active( WP_REST_Request $request ) {
+		$raw = $request->get_param( 'is_active' );
+		if ( null === $raw ) {
+			return null;
+		}
+
+		$bool = InputValidator::boolean( $raw );
+		if ( null === $bool ) {
+			return new WP_Error(
+				'arm_invalid_boolean',
+				__( 'مقدار is_active باید بولین معتبر باشد (true/false یا 1/0).', 'synergy-role-manager' ),
+				array( 'status' => 400, 'field' => 'is_active' )
+			);
+		}
+
+		return $bool;
 	}
 
 	/**

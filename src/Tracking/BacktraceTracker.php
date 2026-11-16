@@ -164,11 +164,14 @@ class BacktraceTracker {
 	 * Persists one observed mutation to the backtrace_log table and forwards
 	 * a hint to the AttributionResolver.
 	 */
-	private static function record_mutation( string $action_type, ?string $role_key, ?string $capability_key, ?string $caller_file, ?string $caller_plugin, array $trace ): void {
+	private static function record_mutation( string $action_type, ?string $role_key, ?string $capability_key, ?string $caller_file, ?string $caller_plugin, array $trace ): bool {
 		global $wpdb;
 		$table = Database::table( 'backtrace_log' );
 
-		$wpdb->insert(
+		// AUD-14: the INSERT result is CHECKED. Previously a failed insert was
+		// discarded and the Layer-2 hint was still emitted, so attribution
+		// claimed backtrace evidence that had never been persisted.
+		$inserted = $wpdb->insert(
 			$table,
 			array(
 				'action_type'    => $action_type,
@@ -182,6 +185,20 @@ class BacktraceTracker {
 			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 
+		if ( false === $inserted ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] BacktraceTracker: %s on role "%s" (capability "%s") could NOT be persisted to %s (wpdb: %s). No Layer-2 attribution hint was emitted for this mutation; the change itself was not affected.',
+					$action_type,
+					(string) $role_key,
+					(string) $capability_key,
+					$table,
+					isset( $wpdb->last_error ) && '' !== $wpdb->last_error ? $wpdb->last_error : '(no wpdb error string)'
+				)
+			);
+			return false;
+		}
+
 		// AF-02/AF-12 gate: a Layer-2 hint is stored only when the caller
 		// resolved to RECOGNIZED provenance. Unresolved paths (null) and any
 		// unrecognized label must never produce an 'unknown' + 'high' +
@@ -193,6 +210,8 @@ class BacktraceTracker {
 			&& in_array( $action_type, array( 'add_role', 'add_cap' ), true ) ) {
 			AttributionResolver::apply_backtrace_hint( $action_type, $role_key, $capability_key, $caller_plugin );
 		}
+
+		return true;
 	}
 
 	/**

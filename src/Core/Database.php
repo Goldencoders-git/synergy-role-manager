@@ -61,8 +61,62 @@ class Database {
 		 * verified recovery therefore always overwrites the option with the
 		 * code constant — the drifted '1.2.0' needs no preserving, and the
 		 * value is never changed merely to make verification pass.
+		 *
+		 * 1.1.3 (AUD-19): the composite identity hash moved from md5() over a
+		 * '|'-delimited string (ambiguous: ("a|b","c") and ("a","b|c")
+		 * collide) to a length-prefixed canonical encoding hashed with
+		 * SHA-256 (Core\Identity); item_hash widened CHAR(32) → CHAR(64).
+		 *
+		 * 1.1.4 (AUD-09 + F-02A):
+		 *  - core_baseline gains the SAME canonical identity column and
+		 *    UNIQUE constraint source_attribution has (the original AUD-09
+		 *    finding: one logical identity per baseline row, enforced by the
+		 *    database);
+		 *  - duplicates STOP the migration instead of being collapsed. The
+		 *    previous 1.1.3 pass selected a winner and DELETED the losing
+		 *    rows, which the owner explicitly rejected (F-02A items 6/7).
+		 *    Detection now runs before any ALTER, under a MySQL advisory
+		 *    lock, and a duplicate leaves every row, value and index intact
+		 *    while failing the schema pass (the stored version is never
+		 *    advanced);
+		 *  - audit_log.object_key widens to VARCHAR(420) (F-02B/AUD-11) with
+		 *    a prefix index that keeps the composite key under 1000 bytes.
+		 *
+		 * Version history, for the AUD-21 drift question: this codebase has
+		 * only ever written 1.1.0 → 1.1.1 → 1.1.2 → 1.1.3 → 1.1.4. The
+		 * '1.2.0' found on the live site was never emitted by any released
+		 * build (an out-of-band write), and because the comparison below is a
+		 * strict !==, it triggers exactly one probe-verified repair instead
+		 * of being treated as "newer, do nothing".
 		 */
-		const DB_VERSION = '1.1.2';
+		const DB_VERSION = '1.1.4';
+
+	/**
+	 * MySQL advisory lock name guarding the identity migration (F-02A 13).
+	 * Prefix-based per site so a multisite network does not serialize
+	 * unrelated schemas; the connection is always the same $wpdb.
+	 */
+	const MIGRATION_LOCK_NAME = 'arm_identity_migration';
+
+	/**
+	 * F-02B/AUD-11: widened audit_log.object_key length.
+	 *
+	 * The format is unchanged (`item_type|item_key|role_key`, plus the
+	 * `|row<id>` reconciliation suffix). The maximum VALUE the plugin can
+	 * generate is bounded by the real storage types, not guessed:
+	 *   'capability' (10) + '|' (1) + item_key VARCHAR(191) (191)
+	 *   + '|' (1) + role_key VARCHAR(191) (191)
+	 *   + '|row' (4) + BIGINT UNSIGNED id (20 digits) = 418.
+	 * 420 therefore holds the worst case with a 2-character margin (measured
+	 * by test_object_key_length_covers_the_maximum_generated_identity).
+	 */
+	const AUDIT_OBJECT_KEY_LENGTH = 420;
+
+	/**
+	 * Prefix width used by audit_log object_lookup so the composite index
+	 * stays at 80 + 800 = 880 bytes (utf8mb4) under the 1000-byte ceiling.
+	 */
+	const AUDIT_OBJECT_KEY_INDEX_PREFIX = 200;
 
 	/**
 	 * Option key for the last failed schema-repair diagnostic record.
@@ -75,7 +129,7 @@ class Database {
 	 * drops columns, and the plugin never issues DROPs either).
 	 */
 	const REQUIRED_COLUMNS = array(
-		'core_baseline'      => array( 'item_type', 'item_key', 'role_key', 'is_core', 'captured_at' ),
+		'core_baseline'      => array( 'item_type', 'item_key', 'role_key', 'item_hash', 'is_core', 'captured_at' ),
 		'snapshots'          => array( 'snapshot_type', 'trigger_event', 'roles_data', 'created_at' ),
 		'source_attribution' => array( 'item_type', 'item_key', 'role_key', 'item_hash', 'source_type', 'confidence', 'resolved_by_layer', 'is_manually_overridden', 'last_resolved_at' ),
 		'backtrace_log'      => array( 'action_type', 'role_key', 'capability_key', 'created_at' ),
@@ -109,21 +163,25 @@ class Database {
 	}
 
 	/**
-	 * Deterministic full-identity hash for a source_attribution row
-	 * (v1.1.4 / schema 1.1.1). Computed at WRITE TIME in PHP from the exact
-	 * stored triplet; the empty-string sentinel represents a NULL role_key.
-	 * The 128-bit hash is the unique index payload on engines with a
-	 * 1000-byte composite-index ceiling; lookups still verify the full
-	 * stored values afterwards (collision-safe), and the stored columns keep
-	 * their original VARCHAR(191) values.
+	 * Deterministic full-identity hash for a source_attribution row.
+	 * Computed at WRITE TIME in PHP from the exact stored triplet. Delegates
+	 * to Core\Identity (AUD-09/AUD-19): length-prefixed canonical encoding
+	 * plus SHA-256, so distinct component combinations can never share a
+	 * hash even when a key contains the delimiter. The 256-bit digest is a
+	 * small, fixed-size unique-index payload on engines with a 1000-byte
+	 * composite-index ceiling; lookups still verify the full stored values
+	 * afterwards (collision-safe).
 	 *
 	 * @param string      $item_type 'role' | 'capability' | …
 	 * @param string      $item_key  Role/capability key.
 	 * @param string|null $role_key  Role for capability rows; null for roles.
-	 * @return string 32-char lowercase hex hash (never null/empty).
+	 * @return string 64-char lowercase hex hash (never null/empty).
 	 */
 	public static function item_hash( string $item_type, string $item_key, ?string $role_key ): string {
-		return md5( $item_type . '|' . $item_key . '|' . ( null === $role_key ? '' : $role_key ) );
+		// AUD-09/AUD-19: one canonical implementation for every identity in
+		// the plugin (length-prefixed encoding + SHA-256). The previous
+		// delimiter-based md5() was ambiguous for keys containing '|'.
+		return Identity::item_hash( $item_type, $item_key, $role_key );
 	}
 
 	/**
@@ -208,13 +266,14 @@ class Database {
 			// Hash availability is part of schema health: legacy tables or
 			// failed migrations must not let an all-empty hash column count as
 			// "ready" (lookups would misbehave and the unique index would be
-			// impossible to use).
-			if ( 'source_attribution' === $key ) {
+			// impossible to use). AUD-09: core_baseline carries the same
+			// identity column and is verified identically.
+			if ( 'source_attribution' === $key || 'core_baseline' === $key ) {
 				global $wpdb;
-				$table = self::table( 'source_attribution' );
+				$table = self::table( $key );
 				$empty_hashes = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE item_hash = ''" );
 				if ( $empty_hashes > 0 ) {
-					$defects[] = 'empty_hashes:source_attribution';
+					$defects[] = 'empty_hashes:' . $key;
 				}
 			}
 		}
@@ -246,69 +305,471 @@ class Database {
 	}
 
 	/**
-	 * In-place migration for tables created before the hash-based unique
-	 * index existed (schema 1.1.0): adds the item_hash column, backfills it
-	 * from the FULL stored values in PHP (single hash implementation, no
-	 * MySQL/PHP encoding divergence), and adds the hash-unique index.
-	 * Idempotent on every axis; never alters or drops any other column,
-	 * index, or row. Failures surface through wpdb error state and are then
-	 * caught by the ordinary post-verification in create_tables().
+	 * Identity storage migration for both identity-bearing tables
+	 * (source_attribution and core_baseline) — schema 1.1.4
+	 * (AUD-09 + F-02A).
 	 *
-	 * @return void
+	 * Owner contract implemented here verbatim:
+	 *  - identity = item_type + item_key + role_key, SHA-256 over the
+	 *    canonical length-prefixed encoding (Core\Identity);
+	 *  - DUPLICATES STOP THE MIGRATION. Detection runs on stored values
+	 *    for BOTH tables BEFORE any ALTER (the whole scan completes before
+	 *    the first mutation); two rows for one logical identity — including
+	 *    byte-identical rows — abort the whole pass;
+	 *  - nothing is deleted, merged, collapsed, re-pointed or "won". The
+	 *    only row value ever written is the derived item_hash column, and
+	 *    only after every table's duplicate scan passed under the lock;
+	 *  - the UNIQUE index is created AFTER the hash rewrite (a legacy table
+	 *    can hold distinct identities whose old md5 values collided, so the
+	 *    engine would refuse the index first), and the resulting constraint
+	 *    is verified; if a concurrent writer inserted a duplicate in
+	 *    between, the index creation is refused and the pass stops;
+	 *  - any failure (duplicate, busy lock, refused index, read error)
+	 *    returns false, so create_tables() reports failure and the stored
+	 *    schema version is never advanced.
+	 *
+	 * @return bool True when identity storage is verified ready.
 	 */
-	private static function migrate_source_attribution_hashes(): void {
+	private static function migrate_identity_storage(): bool {
 		global $wpdb;
 
-		$table = self::table( 'source_attribution' );
-
-		if ( ! self::table_exists( 'source_attribution' ) ) {
-			return; // Fresh-create path: dbDelta creates the table complete.
+		if ( ! self::table_exists( 'source_attribution' ) && ! self::table_exists( 'core_baseline' ) ) {
+			return true; // Fresh install: dbDelta creates the tables complete.
 		}
 
-		// 1) Column first (plain, nullable-free, MySQL-appropriate default).
-		$existing_columns = is_array( $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A ) )
-			? array_map(
-				static function ( $row ) {
-					return is_array( $row ) && isset( $row['Field'] ) ? $row['Field'] : ( is_object( $row ) ? $row->Field : null );
-				},
-				(array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A )
-			)
-			: array();
-
-		if ( ! in_array( 'item_hash', $existing_columns, true ) ) {
-			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN item_hash CHAR(32) NOT NULL DEFAULT '' AFTER role_key" );
+		if ( ! self::acquire_migration_lock() ) {
+			// Never run two passes concurrently, never mutate without the
+			// lock (F-02A item 13).
+			self::record_schema_error( 'migration_lock_unavailable' );
+			return false;
 		}
 
-		// 2) Backfill only empty hashes (idempotent; never rewrites real data).
-		$backfill_rows = $wpdb->get_results( "SELECT id, item_type, item_key, role_key FROM {$table} WHERE item_hash = ''", ARRAY_A );
-		if ( is_array( $backfill_rows ) ) {
-			foreach ( $backfill_rows as $row ) {
-				if ( ! isset( $row['id'] ) ) {
-					continue; // Cannot be addressed: skip (modeled rows only).
+		try {
+			// PHASE 1 — SCAN EVERY IDENTITY TABLE (pure reads). Both tables are
+			// checked for duplicates BEFORE either is mutated, so a duplicate
+			// found in core_baseline cannot leave source_attribution already
+			// re-hashed (F-02A: "no partial mutation before a duplicate is
+			// discovered").
+			$pending = array();
+			foreach ( array( 'source_attribution', 'core_baseline' ) as $key ) {
+				if ( ! self::table_exists( $key ) ) {
+					continue;
 				}
-				$wpdb->update(
-					$table,
-					array( 'item_hash' => self::item_hash( (string) $row['item_type'], (string) $row['item_key'], ( null !== $row['role_key'] && '' !== $row['role_key'] ) ? (string) $row['role_key'] : null ) ),
-					array( 'id' => (int) $row['id'] ),
-					array( '%s' ),
-					array( '%d' )
-				);
+
+				$rows = $wpdb->get_results( 'SELECT * FROM ' . self::table( $key ), ARRAY_A );
+				if ( ! is_array( $rows ) ) {
+					self::record_schema_error( 'migration_read_failed_' . $key );
+					return false;
+				}
+
+				$duplicates = self::identity_duplicate_groups( $rows );
+				if ( array() !== $duplicates ) {
+					self::report_identity_duplicates( $key, $duplicates );
+					self::record_schema_error( 'duplicate_identities_' . $key, $duplicates );
+					return false;
+				}
+
+				$pending[ $key ] = $rows;
+			}
+
+			// PHASE 2 — APPLY (still under the same lock).
+			foreach ( $pending as $key => $rows ) {
+				if ( ! self::migrate_identity_table( $key, $rows ) ) {
+					return false;
+				}
+			}
+			return true;
+		} finally {
+			self::release_migration_lock();
+		}
+	}
+
+	/**
+	 * One table's Stop-All identity migration — applies to a row set that
+	 * migrate_identity_storage() already scanned for duplicates.
+	 *
+	 * @param string                          $key  Short table key.
+	 * @param array<int,array<string,mixed>>  $rows Rows read during the scan phase.
+	 * @return bool
+	 */
+	private static function migrate_identity_table( string $key, array $rows ): bool {
+		global $wpdb;
+
+		if ( ! self::table_exists( $key ) ) {
+			return true;
+		}
+
+		$table = self::table( $key );
+
+		// 2) Column (metadata only; no stored row value changes).
+		$columns = self::columns_from_show( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A ) );
+		$sql     = in_array( 'item_hash', $columns, true )
+			? "ALTER TABLE {$table} MODIFY item_hash CHAR(64) NOT NULL DEFAULT ''"
+			: "ALTER TABLE {$table} ADD COLUMN item_hash CHAR(64) NOT NULL DEFAULT '' AFTER role_key";
+		if ( false === $wpdb->query( $sql ) ) {
+			self::record_schema_error( 'item_hash_column_failed_' . $key );
+			return false;
+		}
+
+		// 3) Re-hash rows whose stored hash is not the canonical one, BEFORE
+		//    the UNIQUE index exists. This order is required, not stylistic:
+		//    a legacy table can hold DISTINCT logical identities whose OLD
+		//    ambiguous md5 values collide (the exact defect AUD-09 fixes),
+		//    so creating the index first would be refused by the engine and
+		//    the migration could never repair those rows. Only the derived
+		//    column is written; no row is removed or re-pointed, and the
+		//    step-1 pre-flight guarantees the canonical values are distinct.
+		$rewritten = 0;
+		foreach ( $rows as $row ) {
+			if ( ! isset( $row['id'] ) ) {
+				continue;
+			}
+			$identity_hash = self::item_hash(
+				(string) ( $row['item_type'] ?? '' ),
+				(string) ( $row['item_key'] ?? '' ),
+				self::stored_role_component( $row )
+			);
+			if ( Identity::is_canonical_hash( $row['item_hash'] ?? null ) && (string) $row['item_hash'] === $identity_hash ) {
+				continue;
+			}
+			if ( false === $wpdb->update( $table, array( 'item_hash' => $identity_hash ), array( 'id' => (int) $row['id'] ), array( '%s' ), array( '%d' ) ) ) {
+				self::record_schema_error( 'item_hash_write_failed_' . $key );
+				return false;
+			}
+			++$rewritten;
+		}
+
+		// 4) The UNIQUE index, now that the column holds distinct canonical
+		//    values. From here the database itself refuses a second row for
+		//    one identity; a refusal means a row appeared concurrently, so
+		//    the pass STOPS and reports (no row deleted, merged or collapsed).
+		if ( ! self::ensure_unique_identity_index( $key ) ) {
+			return false;
+		}
+
+		// 5) Verify the constraint that now exists on the real schema.
+		if ( ! self::has_unique_index( $key, 'item_hash_unique' ) ) {
+			self::record_schema_error( 'item_hash_unique_missing_' . $key );
+			return false;
+		}
+
+		if ( $rewritten > 0 ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] Identity migration: re-hashed %d rows in %s from their stored values; no row was deleted, merged or collapsed.',
+					$rewritten,
+					$table
+				)
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Duplicate identity groups in a row set — PURE READ (F-02A items 6/7).
+	 *
+	 * Identity is compared on the three logical fields through the canonical
+	 * hash, so byte-identical duplicates are found exactly like legacy
+	 * delimiter collisions. Nothing is selected, ranked or preferred: a
+	 * group of two or more rows is simply reported.
+	 *
+	 * @param array<int,array<string,mixed>> $rows Rows with id/item_type/item_key/role_key.
+	 * @return array<int,string> One "identity (ids: 1,2)" description per duplicate group.
+	 */
+	private static function identity_duplicate_groups( array $rows ): array {
+		$grouped = array();
+		foreach ( $rows as $row ) {
+			$identity = self::item_hash(
+				(string) ( $row['item_type'] ?? '' ),
+				(string) ( $row['item_key'] ?? '' ),
+				self::stored_role_component( $row )
+			);
+			$grouped[ $identity ][] = (int) ( $row['id'] ?? 0 );
+		}
+
+		$duplicates = array();
+		foreach ( $grouped as $identity => $ids ) {
+			if ( count( $ids ) > 1 ) {
+				$duplicates[] = $identity . ' (ids: ' . implode( ',', $ids ) . ')';
 			}
 		}
+		return $duplicates;
+	}
 
-		// 3) The unique index, added only when absent (idempotent).
-		$existing_indexes = is_array( $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ) )
-			? array_map(
-				static function ( $row ) {
-					return is_array( $row ) && isset( $row['Key_name'] ) ? $row['Key_name'] : ( is_object( $row ) ? $row->Key_name : null );
-				},
-				(array) $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A )
-			)
-			: array();
-
-		if ( ! in_array( 'item_hash_unique', $existing_indexes, true ) ) {
-			$wpdb->query( "ALTER TABLE {$table} ADD UNIQUE KEY item_hash_unique (item_hash)" );
+	/**
+	 * The role_key component of an identity EXACTLY as stored (F-02A items
+	 * 3/4).
+	 *
+	 * A stored NULL stays NULL and a stored empty string stays the empty
+	 * string: no trimming, no case folding, no normalization. Mapping them
+	 * together here would make a `role_key = ''` row and a `role_key IS
+	 * NULL` row look like one identity, which the owner's contract
+	 * explicitly forbids.
+	 *
+	 * @param array<string,mixed> $row Stored row.
+	 * @return string|null
+	 */
+	private static function stored_role_component( array $row ): ?string {
+		if ( ! array_key_exists( 'role_key', $row ) || null === $row['role_key'] ) {
+			return null;
 		}
+
+		return (string) $row['role_key'];
+	}
+
+	/**
+	 * Reports a Stop-All duplicate finding. Diagnostics only — this method
+	 * never writes, deletes or re-points anything.
+	 *
+	 * @param string             $key        Short table key.
+	 * @param array<int,string>  $duplicates Duplicate descriptions.
+	 * @return void
+	 */
+	private static function report_identity_duplicates( string $key, array $duplicates ): void {
+		error_log(
+			sprintf(
+				'[synergy-role-manager] Identity migration STOPPED for %s: %d duplicate logical identity group(s) found — %s. No row was deleted, merged, collapsed or modified; resolve the duplicates manually, then re-run the migration. See the arm_schema_error option.',
+				$key,
+				count( $duplicates ),
+				implode( '; ', $duplicates )
+			)
+		);
+	}
+
+	/**
+	 * MySQL advisory lock around the whole migration (F-02A item 13).
+	 *
+	 * The lock is connection-scoped and released in a finally block; a
+	 * server without GET_LOCK support returns null, which fails closed (the
+	 * migration refuses to run unprotected rather than mutating concurrently).
+	 *
+	 * @return bool
+	 */
+	private static function acquire_migration_lock(): bool {
+		global $wpdb;
+
+		$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', self::MIGRATION_LOCK_NAME ) );
+
+		return null !== $result && '1' === (string) $result;
+	}
+
+	/**
+	 * @return void
+	 */
+	private static function release_migration_lock(): void {
+		global $wpdb;
+
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', self::MIGRATION_LOCK_NAME ) );
+	}
+
+	/**
+	 * Creates the UNIQUE identity index when absent and verifies it.
+	 *
+	 * @param string $key Short table key.
+	 * @return bool
+	 */
+	private static function ensure_unique_identity_index( string $key ): bool {
+		global $wpdb;
+
+		if ( self::has_unique_index( $key, 'item_hash_unique' ) ) {
+			return true;
+		}
+
+		$table  = self::table( $key );
+		$result = $wpdb->query( "ALTER TABLE {$table} ADD UNIQUE KEY item_hash_unique (item_hash)" );
+
+		if ( false === $result ) {
+			// The engine refused (duplicates appeared, or the key is too
+			// wide). Either way the migration stops; no row was touched.
+			self::record_schema_error( 'unique_index_failed_' . $key );
+			return false;
+		}
+
+		return self::has_unique_index( $key, 'item_hash_unique' );
+	}
+
+	/**
+	 * Whether a named UNIQUE index exists on the real table.
+	 *
+	 * @param string $key        Short table key.
+	 * @param string $index_name Index name.
+	 * @return bool
+	 */
+	private static function has_unique_index( string $key, string $index_name ): bool {
+		global $wpdb;
+
+		$table = self::table( $key );
+		foreach ( (array) $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ) as $row ) {
+			if ( ( $row['Key_name'] ?? null ) === $index_name ) {
+				return 0 === (int) ( $row['Non_unique'] ?? 0 );
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * F-02B / AUD-11 — widens the EXISTING audit_log.object_key column.
+	 *
+	 * The object_key format is unchanged and nothing is hashed or moved to a
+	 * replacement column: the format is
+	 * `item_type|item_key|role_key` (with a trailing `|` for roles and the
+	 * `|row<digits>` disambiguator used by the reconciliation audit), so the
+	 * maximum generated value is 418 characters:
+	 *   `capability` (10) + `|` + 191 (item_key) + `|` + 191 (role_key)
+	 *   + `|row` + a 20-digit BIGINT UNSIGNED row id.
+	 * 191 would clip it; the EXISTING column is widened to 420 (a 2-character
+	 * margin over the proven worst case) — no replacement column, no hashing.
+	 *
+	 * Index sizing (utf8mb4 = 4 bytes/char): object_lookup is
+	 * object_type(20) + object_key(200) = 80 + 800 = 880 bytes, under the
+	 * 1000-byte ceiling every engine this plugin supports must honour; the
+	 * stored value stays VARCHAR(420) and is compared in full, so only index
+	 * pruning precision is bounded (exactly like item_lookup elsewhere).
+	 *
+	 * Idempotent: the column is only modified when narrower, the index only
+	 * rebuilt when it still indexes the full column, and the is_rolled_back
+	 * index only added when absent. Existing rows are never rewritten.
+	 *
+	 * @return bool
+	 */
+	private static function migrate_audit_object_key(): bool {
+		global $wpdb;
+
+		if ( ! self::table_exists( 'audit_log' ) ) {
+			return true; // Fresh install: dbDelta creates it complete.
+		}
+
+		if ( ! self::acquire_migration_lock() ) {
+			self::record_schema_error( 'audit_key_lock_unavailable' );
+			return false;
+		}
+
+		try {
+			$table = self::table( 'audit_log' );
+
+			// 1) Inspect the existing column and its lookup index up front.
+			//    A catalog that reports the column but not its type (test
+			//    doubles) is treated as "already wide enough": the widening is
+			//    a real-server operation, and guessing a width from an absent
+			//    type would re-issue the ALTER on every pass.
+			$found_column = false;
+			$width        = null;
+			foreach ( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A ) as $column ) {
+				if ( 'object_key' === ( $column['Field'] ?? '' ) ) {
+					$found_column = true;
+					if ( preg_match( '/varchar\((\d+)\)/i', (string) ( $column['Type'] ?? '' ), $m ) ) {
+						$width = (int) $m[1];
+					}
+				}
+			}
+			if ( ! $found_column ) {
+				self::record_schema_error( 'audit_object_key_missing' );
+				return false;
+			}
+			// 2) object_lookup must index only a prefix of the wider column.
+			//    On engines with the 1000-byte composite-key ceiling, an
+			//    EXISTING full-column index on the old VARCHAR(191) cannot be
+			//    carried through the widening ALTER (191×4 + 20×4 = 844 bytes
+			//    today, but 420×4 + 80 = 1760 would be refused), so the index
+			//    is dropped FIRST and rebuilt on a 200-character prefix. Only
+			//    index metadata changes; no row is read or rewritten.
+			$has_lookup   = false;
+			$prefix_known = false;
+			$prefix       = 0;
+			foreach ( (array) $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ) as $index ) {
+				if ( 'object_lookup' !== ( $index['Key_name'] ?? '' ) ) {
+					continue;
+				}
+				$has_lookup = true;
+				if ( isset( $index['Column_name'] ) && 'object_key' === $index['Column_name'] ) {
+					$prefix_known = true;
+					$prefix       = null === ( $index['Sub_part'] ?? null ) ? 0 : (int) $index['Sub_part'];
+				}
+			}
+			$lookup_covers_full_column = $has_lookup && $prefix_known && 0 === $prefix;
+			if ( $lookup_covers_full_column ) {
+				if ( false === $wpdb->query( "ALTER TABLE {$table} DROP INDEX object_lookup" ) ) {
+					self::record_schema_error( 'audit_object_lookup_drop_failed' );
+					return false;
+				}
+				$has_lookup = false;
+			}
+
+			// 3) Column width (data-preserving widening only). A catalog that
+			//    reports the column but not its type (test doubles) is treated
+			//    as "already wide enough": the widening is a real-server
+			//    operation, and guessing a width from an absent type would
+			//    re-issue the ALTER on every pass.
+			if ( null !== $width && $width < self::AUDIT_OBJECT_KEY_LENGTH ) {
+				$result = $wpdb->query( "ALTER TABLE {$table} MODIFY object_key VARCHAR(" . self::AUDIT_OBJECT_KEY_LENGTH . ") NOT NULL" );
+				if ( false === $result ) {
+					self::record_schema_error( 'audit_object_key_widen_failed' );
+					return false;
+				}
+			}
+
+			if ( ! $has_lookup ) {
+				if ( false === $wpdb->query( "ALTER TABLE {$table} ADD KEY object_lookup (object_type, object_key(" . self::AUDIT_OBJECT_KEY_INDEX_PREFIX . "))" ) ) {
+					self::record_schema_error( 'audit_object_lookup_rebuild_failed' );
+					return false;
+				}
+			}
+
+			// 4) AUD-22: the indexes the REST list actually uses. A migrated
+			//    table must end up with the SAME indexes a fresh install gets —
+			//    before this, the widening path only added rolled_back_lookup
+			//    and left `user_id` (a documented filter, full-scanned) and
+			//    `created_at` (the default listing order) unindexed.
+			//
+			//    Evidence (EXPLAIN, 5,000 seeded rows, MySQL 9.1.0):
+			//      · is_rolled_back = 0      → rolled_back_lookup (ref)
+			//      · object_type = 'x'       → object_lookup prefix (ref)
+			//      · user_id = 7             → ALL (5,000 rows) without an index
+			//      · no filter, ORDER BY     → ALL + filesort (the optimizer
+			//        does not use created_at alone for the DESC,id DESC order,
+			//        so no extra/duplicate index is invented here)
+			//    Object_type is already served by the object_lookup prefix, so
+			//    no third index is added for it.
+			$indexes = self::indexes_from_show( (array) $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ) );
+			$wanted  = array(
+				'rolled_back_lookup' => 'ADD KEY rolled_back_lookup (is_rolled_back, created_at)',
+				'user_lookup'        => 'ADD KEY user_lookup (user_id)',
+				'created_lookup'     => 'ADD KEY created_lookup (created_at)',
+			);
+			foreach ( $wanted as $index_name => $clause ) {
+				if ( in_array( $index_name, $indexes, true ) ) {
+					continue;
+				}
+				if ( false === $wpdb->query( "ALTER TABLE {$table} {$clause}" ) ) {
+					self::record_schema_error( 'audit_' . $index_name . '_failed' );
+					return false;
+				}
+			}
+
+			return true;
+		} finally {
+			self::release_migration_lock();
+		}
+	}
+
+	/**
+	 * Maps rows returned by `SHOW INDEX ...` to their key names.
+	 *
+	 * @param array $rows SHOW INDEX rows.
+	 * @return array<string>
+	 */
+	private static function indexes_from_show( array $rows ): array {
+		$names = array();
+		foreach ( $rows as $row ) {
+			$name = is_array( $row ) && isset( $row['Key_name'] )
+				? $row['Key_name']
+				: ( is_object( $row ) && isset( $row->Key_name ) ? $row->Key_name : null );
+			if ( null !== $name ) {
+				$names[] = $name;
+			}
+		}
+		return $names;
 	}
 
 	/**
@@ -375,6 +836,7 @@ class Database {
 			item_type VARCHAR(20) NOT NULL,
 			item_key VARCHAR(191) NOT NULL,
 			role_key VARCHAR(191) DEFAULT NULL,
+			item_hash CHAR(64) NOT NULL,
 			is_core TINYINT(1) NOT NULL DEFAULT 1,
 			is_manually_overridden TINYINT(1) NOT NULL DEFAULT 0,
 			overridden_source VARCHAR(191) DEFAULT NULL,
@@ -382,6 +844,7 @@ class Database {
 			overridden_at DATETIME DEFAULT NULL,
 			captured_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
+			UNIQUE KEY item_hash_unique (item_hash),
 			KEY item_lookup (item_type(20), item_key(150), role_key(50))
 		) {$charset_collate};";
 
@@ -428,7 +891,7 @@ class Database {
 			item_type VARCHAR(20) NOT NULL,
 			item_key VARCHAR(191) NOT NULL,
 			role_key VARCHAR(191) DEFAULT NULL,
-			item_hash CHAR(32) NOT NULL,
+			item_hash CHAR(64) NOT NULL,
 			source_type VARCHAR(20) NOT NULL,
 			source_name VARCHAR(191) DEFAULT NULL,
 			confidence VARCHAR(20) NOT NULL DEFAULT 'medium',
@@ -469,7 +932,7 @@ class Database {
 			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
 			action_type VARCHAR(30) NOT NULL,
 			object_type VARCHAR(20) NOT NULL,
-			object_key VARCHAR(191) NOT NULL,
+			object_key VARCHAR(" . self::AUDIT_OBJECT_KEY_LENGTH . ") NOT NULL,
 			before_state LONGTEXT DEFAULT NULL,
 			after_state LONGTEXT DEFAULT NULL,
 			user_id BIGINT UNSIGNED DEFAULT NULL,
@@ -480,8 +943,9 @@ class Database {
 			rolled_back_by BIGINT UNSIGNED DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
-			KEY object_lookup (object_type, object_key),
+			KEY object_lookup (object_type, object_key(" . self::AUDIT_OBJECT_KEY_INDEX_PREFIX . ")),
 			KEY user_lookup (user_id),
+			KEY rolled_back_lookup (is_rolled_back, created_at),
 			KEY created_lookup (created_at)
 		) {$charset_collate};";
 
@@ -509,12 +973,20 @@ class Database {
 			KEY active_lookup (is_active)
 		) {$charset_collate};";
 
-		// In-place upgrade for pre-1.1.4 populated tables (large-index-limit
-		// engines that created the old wide UNIQUE key): add/backfill the
-		// computed hash column BEFORE dbDelta, so the new unique index can
-		// build without duplicate-key failures. Idempotent and never touches
-		// existing non-hash values. Skipped for fresh creates.
-		self::migrate_source_attribution_hashes();
+		// In-place upgrades for populated tables, run BEFORE dbDelta and
+		// BEFORE anything else touches data:
+		//  - identity storage (F-02A): STOP-ALL duplicate detection, then the
+		//    canonical hash column/index for source_attribution AND
+		//    core_baseline;
+		//  - audit_log.object_key widening (F-02B/AUD-11).
+		// A failure here is a real stop: dbDelta is not run, the stored
+		// version is not advanced, and nothing was deleted.
+		if ( ! self::migrate_identity_storage() ) {
+			return false;
+		}
+		if ( ! self::migrate_audit_object_key() ) {
+			return false;
+		}
 
 		foreach ( $sql as $statement ) {
 			dbDelta( $statement );

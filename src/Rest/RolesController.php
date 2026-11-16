@@ -14,7 +14,9 @@
 namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Core\InputValidator;
 use SynergyRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Core\ProtectedTargets;
 use SynergyRoleManager\Tracking\AttributionResolver;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -72,22 +74,86 @@ class RolesController {
 		);
 	}
 
-	public static function list_roles( WP_REST_Request $request ): WP_REST_Response {
+	/**
+	 * AUD-17: the previous implementation issued ONE WP_User_Query per role
+	 * (a full user-table scan, with `number => 1` not limiting the count, for
+	 * every single role). The user counts are now aggregated in a SINGLE
+	 * pass. Response shape and per-role semantics are unchanged.
+	 */
+	public static function list_roles( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		global $wp_roles;
 		$wp_roles = null;
 		$roles    = wp_roles();
 
+		$role_rows = isset( $roles->roles ) && is_array( $roles->roles ) ? $roles->roles : array();
+		$counts    = self::user_counts_by_role();
+
 		$data = array();
-		foreach ( $roles->roles as $key => $role ) {
+		foreach ( $role_rows as $key => $role ) {
 			$data[] = array(
 				'role_key'      => $key,
 				'display_name'  => $role['name'],
-				'capability_count' => isset( $role['capabilities'] ) ? count( array_filter( $role['capabilities'] ) ) : 0,
-				'user_count'    => self::count_users_with_role( $key ),
+				'capability_count' => isset( $role['capabilities'] ) && is_array( $role['capabilities'] ) ? count( array_filter( $role['capabilities'] ) ) : 0,
+				'user_count'    => (int) ( $counts[ $key ] ?? 0 ),
 			);
 		}
 
+		// AUD-17: bounded listing. `per_page` is OPTIONAL and defaults to
+		// "unbounded", so the existing response (a bare array of every role)
+		// is byte-identical for current clients; a caller that asks for a
+		// page gets exactly that slice. Roles are a small, admin-scale set,
+		// so pagination is opt-in rather than a compatibility break.
+		$per_page = $request->get_param( 'per_page' );
+		if ( null !== $per_page && '' !== $per_page ) {
+			if ( ! is_numeric( (string) $per_page ) || (int) $per_page < 1 ) {
+				return new WP_Error(
+					'arm_invalid_params',
+					__( 'مقدار per_page باید عددی مثبت باشد.', 'synergy-role-manager' ),
+					array( 'status' => 400 )
+				);
+			}
+			$per_page = min( 100, (int) $per_page );
+			$page     = max( 1, (int) $request->get_param( 'page' ) ?: 1 );
+			$data     = array_slice( $data, ( $page - 1 ) * $per_page, $per_page );
+		}
+
 		return new WP_REST_Response( $data, 200 );
+	}
+
+	/**
+	 * One aggregation for every role's user count (AUD-17).
+	 *
+	 * @return array<string,int>
+	 */
+	private static function user_counts_by_role(): array {
+		$counts = array();
+
+		$total = function_exists( 'count_users' ) ? count_users() : null;
+		if ( is_array( $total ) && isset( $total['avail_roles'] ) && is_array( $total['avail_roles'] ) ) {
+			foreach ( $total['avail_roles'] as $role_key => $count ) {
+				$counts[ (string) $role_key ] = (int) $count;
+			}
+			return $counts;
+		}
+
+		// Fallback for environments without count_users() (it has existed
+		// since WP 3.0, so this is effectively unreachable on any supported
+		// install): one counting query per role, the previous behaviour.
+		// It is kept instead of a full user query because counting users in
+		// PHP would load every user object just to count roles.
+		$roles = isset( wp_roles()->roles ) && is_array( wp_roles()->roles ) ? wp_roles()->roles : array();
+		foreach ( array_keys( $roles ) as $role_key ) {
+			$query = new \WP_User_Query(
+				array(
+					'role'   => $role_key,
+					'fields' => 'ID',
+					'number' => 1,
+				)
+			);
+			$counts[ (string) $role_key ] = (int) $query->get_total();
+		}
+
+		return $counts;
 	}
 
 	public static function get_role( WP_REST_Request $request ) {
@@ -114,8 +180,16 @@ class RolesController {
 	public static function create_role( WP_REST_Request $request ) {
 		$role_key     = $request->get_param( 'role_key' );
 		$display_name = sanitize_text_field( $request->get_param( 'display_name' ) );
-		$capabilities = $request->get_param( 'capabilities' );
-		$capabilities = is_array( $capabilities ) ? $capabilities : array();
+		// AUD-08: capabilities go through the SAME centralized validator the
+		// other write paths use. Previously the raw array was handed straight
+		// to add_role(): malformed structures and non-boolean grants ("false",
+		// arbitrary strings) were silently persisted by WordPress truthiness —
+		// a role could be created with a capability it was never granted.
+		$validated_caps = InputValidator::capability_map( $request->get_param( 'capabilities' ) );
+		if ( ! $validated_caps['valid'] ) {
+			return new WP_Error( 'arm_invalid_params', $validated_caps['error'], array( 'status' => 400 ) );
+		}
+		$capabilities = $validated_caps['capabilities'];
 
 		// AF-11 (WP-1): validate the RAW identifier BEFORE any normalization
 		// — sanitize_key() rewriting ("EditPosts" -> "editposts") is exactly
@@ -165,15 +239,31 @@ class RolesController {
 		// the creation proof above, so the rollback returns the site to the
 		// pre-request state) — the role is deliberately NOT adopted and the
 		// operator is pointed at the diagnostic in the PHP error log.
-		if ( ! OwnedRoleRegistry::owns( $role_key ) ) {
+		// AUD-24 (Phase 3): ownership alone is not enough. A create_role
+		// rollback deletes the role, and it may only do that when the live
+		// entry still carries the generation token minted for THIS creation
+		// (content alone cannot distinguish an identical external
+		// re-creation). If either evidence did not land, the role is removed
+		// again — this request holds the creation proof above — so the site
+		// never keeps an ARM-created role that could not be safely managed.
+		// establish_generation() first requires the ownership lease, then
+		// mints and verifies the token in BOTH stores; null therefore covers
+		// "ownership did not land" and "generation did not land" alike.
+		$generation = OwnedRoleRegistry::establish_generation( $role_key );
+		if ( null === $generation ) {
 			error_log(
 				sprintf(
-					'[synergy-role-manager] Role creation rolled back: ownership evidence for "%s" could not be persisted into %s. The newly created role was removed; nothing was adopted.',
+					'[synergy-role-manager] Role creation rolled back: ownership/generation evidence for "%s" could not be persisted into %s or the role entry. The newly created role was removed; nothing was adopted.',
 					$role_key,
 					OwnedRoleRegistry::OPTION
 				)
 			);
 			remove_role( $role_key );
+			// AUD-24: the lease must mirror reality. Without this the ledger
+			// would keep claiming a role this request just removed; unregister()
+			// records it as ARM-created-then-removed ("was owned"), which is
+			// exactly what happened and stays distinguishable from a foreign key.
+			OwnedRoleRegistry::unregister( $role_key );
 
 			return new WP_Error(
 				'arm_role_registration_failed',
@@ -204,7 +294,15 @@ class RolesController {
 			'role',
 			$role_key,
 			null,
-			array( 'display_name' => $display_name, 'capabilities' => $capabilities )
+			array(
+				'display_name' => $display_name,
+				'capabilities' => $capabilities,
+				// AUD-24: the generation this call created, so a later
+				// create_role rollback can prove the role it deletes is still
+				// THIS generation and not an external re-creation.
+				'identity_fingerprint' => OwnedRoleRegistry::role_fingerprint( $display_name, $capabilities ),
+				'generation_token'     => $generation,
+			)
 		);
 
 		$response = array( 'role_key' => $role_key, 'display_name' => $display_name );
@@ -270,12 +368,24 @@ class RolesController {
 			}
 		}
 
-		$capabilities = $request->get_param( 'capabilities' );
-		$caps_changed = false;
+		// AUD-08: identical centralized validation contract on the update path
+		// (the same "false"-is-truthy hazard existed here).
+		$raw_capabilities = $request->get_param( 'capabilities' );
+		$caps_submitted   = is_array( $raw_capabilities );
+		$capabilities     = array();
+		$caps_changed     = false;
+
+		if ( $caps_submitted ) {
+			$validated = InputValidator::capability_map( $raw_capabilities );
+			if ( ! $validated['valid'] ) {
+				return new WP_Error( 'arm_invalid_params', $validated['error'], array( 'status' => 400 ) );
+			}
+			$capabilities = $validated['capabilities'];
+		}
 		$caps_before  = array(); // only the caps that actually changed: cap => previous value (null = was absent)
 		$caps_after   = array(); // cap => new value
 
-		if ( is_array( $capabilities ) ) {
+		if ( $caps_submitted ) {
 			// Replace the full capability set for this role. Compute the
 			// precise diff FIRST so the audit record describes exactly which
 			// capabilities changed (not a vague rename action).
@@ -310,7 +420,7 @@ class RolesController {
 				// Rollback safety: never strip capabilities from the
 				// administrator role - that is the classic self-lockout path.
 				// OWN-005: this refusal also runs BEFORE any write now.
-				if ( 'administrator' === $role_key ) {
+				if ( ProtectedTargets::is_protected_role( $role_key ) ) {
 					foreach ( $caps_before as $cap => $was ) {
 						// WP-6B (self-lockout guard hardening): an explicit
 						// false revokes the capability exactly like omitting
@@ -413,8 +523,8 @@ class RolesController {
 		}
 
 		// Protect WordPress's built-in administrator role from deletion to
-		// avoid the site owner locking themselves out.
-		if ( 'administrator' === $role_key ) {
+		// avoid the site owner locking themselves out (AUD-15: central guard).
+		if ( ProtectedTargets::is_protected_role( (string) $role_key ) ) {
 			return new WP_Error( 'arm_protected_role', __( 'نقش مدیر کل قابل حذف نیست.', 'synergy-role-manager' ), array( 'status' => 403 ) );
 		}
 

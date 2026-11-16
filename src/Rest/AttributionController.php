@@ -16,6 +16,7 @@
 namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Core\Database;
+use SynergyRoleManager\Core\InputValidator;
 use SynergyRoleManager\Rules\RuleRepository;
 use SynergyRoleManager\Tracking\AttributionResolver;
 use SynergyRoleManager\Tracking\CoreBaselineReference;
@@ -83,20 +84,16 @@ class AttributionController {
 	}
 
 	public static function list_attribution( WP_REST_Request $request ) {
-		// REST calls are NOT in is_admin() context, so they never reach
-		// maybe_upgrade()'s guard; this endpoint is exactly the place where a
-		// mid-UI, capability-gated, idempotent retry is useful. Cheap when
-		// healthy (existence probes only), one repair attempt per request.
-		Database::ensure_schema();
-
-		// Self-heal for installs activated before the attribution table was
-		// seeded on activation: without this, their Role Origins page stayed
-		// permanently empty. Runs at most once per request (the method itself
-		// is idempotent) and only fills missing rows — manual overrides and
-		// existing attributions are never touched. Permission is already
-		// enforced by the route's permission_callback (manage_options).
-		AttributionResolver::maybe_populate_empty_table();
-
+		// AUD-18: a GET is READ-ONLY. This handler used to call
+		// Database::ensure_schema(), AttributionResolver::maybe_populate_empty_table()
+		// and AttributionResolver::ensure_coverage() — three writers behind a
+		// read endpoint (schema repair, seeding, coverage fill). A retried or
+		// prefetched GET could mutate persistent state and race other
+		// requests, and a read-only capability holder could trigger writes.
+		// The population/repair work now belongs to the explicit
+		// POST /attribution/reconcile action and to activation/cron, which
+		// remain the only writers. This handler performs no writes at all:
+		// storage that is genuinely unavailable is reported below.
 		$rows = AttributionResolver::get_all_attributions();
 
 		// null means storage is unavailable (missing table / failed query):
@@ -108,38 +105,6 @@ class AttributionController {
 				 __( 'جدول‌های پایگاه داده پلاگین در دسترس نیستند و بازیابی خودکار ناموفق بود. جزئیات در گزینهٔ arm_schema_error و لاگ خطای سرور ثبت شده است؛ دوباره تلاش کنید.', 'synergy-role-manager' ),
 				array( 'status' => 503 )
 			);
-		}
-
-		// WP-6E (H5): keep coverage complete for identities registered after
-		// the last reconciliation pass (activation/cron/manual rebuild/empty
-		// self-heal all stop at that moment). ADDITIVE ONLY: fills missing
-		// rows with the honest layer-3 evidence verdict; existing rows —
-		// including manual overrides — are untouched, nothing is deleted,
-		// and no lifecycle side effects ride on a GET. Failures are logged
-		// and the response still serves the current rows; the next request
-		// retries the missing rows naturally (idempotent).
-		try {
-			$coverage_filled = AttributionResolver::ensure_coverage();
-		} catch ( \Throwable $coverage_error ) {
-			$coverage_filled = 0;
-			error_log(
-				'[synergy-role-manager] Origins coverage fill on read FAILED (current rows are still served): '
-				. get_class( $coverage_error ) . ': ' . $coverage_error->getMessage()
-			);
-		}
-
-		if ( $coverage_filled > 0 ) {
-			// The fill landed rows in THIS storage: re-read once so the
-			// response reflects them. A failed re-read is the same
-			// diagnosable 503 contract as above, never a silent partial.
-			$rows = AttributionResolver::get_all_attributions();
-			if ( null === $rows ) {
-				return new WP_Error(
-					'arm_storage_unavailable',
-					 __( 'جدول‌های پایگاه داده پلاگین در دسترس نیستند و بازیابی خودکار ناموفق بود. جزئیات در گزینهٔ arm_schema_error و لاگ خطای سرور ثبت شده است؛ دوباره تلاش کنید.', 'synergy-role-manager' ),
-					array( 'status' => 503 )
-				);
-			}
 		}
 
 		return new WP_REST_Response( $rows, 200 );
@@ -161,13 +126,17 @@ class AttributionController {
 		// the reconciliation below evaluates against real baseline evidence.
 		CoreBaselineReference::maybe_recover_baseline();
 
+		// AUD-18: the population/coverage work that used to ride on the GET
+		// now happens HERE — on the explicit, capability-gated write action.
+		AttributionResolver::maybe_populate_empty_table();
+		AttributionResolver::ensure_coverage();
 		AttributionResolver::reconcile_all();
 		return new WP_REST_Response( array( 'reconciled' => true ), 200 );
 	}
 
 	public static function list_baseline( WP_REST_Request $request ) {
-		Database::ensure_schema();
-
+		// AUD-18: no ensure_schema() here — a GET must not repair storage.
+		// An unavailable table is reported truthfully (null → 503) instead.
 		$rows = CoreBaselineReference::get_all_baseline_entries();
 
 		if ( null === $rows ) {
@@ -182,17 +151,39 @@ class AttributionController {
 	}
 
 	public static function add_baseline_entry( WP_REST_Request $request ) {
-		$item_type = (string) $request->get_param( 'item_type' );
-		$item_key  = (string) $request->get_param( 'item_key' );
+		$item_type = $request->get_param( 'item_type' );
+		$item_key  = $request->get_param( 'item_key' );
 		$role_key  = $request->get_param( 'role_key' );
-		$is_core   = (bool) $request->get_param( 'is_core' );
-		$source    = trim( (string) $request->get_param( 'source_label' ) );
 
-		// AF-02: an explicit, RECOGNIZED label is required for any manual
-		// assertion of provenance. An empty label cannot stand in for
-		// "unknown" (that is exactly the unknown/high corruption), and an
-		// unrecognized label is rejected with 400 — never silently stored.
-		if ( '' === $source && ! $is_core ) {
+		// AUD-03: is_core is a BOOLEAN, validated strictly. `(bool) "false"`
+		// used to record a manual entry as CORE — the opposite of what the
+		// administrator submitted. Unsubmitted defaults to false (the honest
+		// non-core assertion), invalid representations are rejected.
+		$raw_is_core = $request->get_param( 'is_core' );
+		$is_core     = null === $raw_is_core ? false : InputValidator::boolean( $raw_is_core );
+		if ( null === $is_core ) {
+			return new WP_Error(
+				'arm_invalid_boolean',
+				__( 'مقدار is_core باید بولین معتبر باشد (true/false یا 1/0).', 'synergy-role-manager' ),
+				array( 'status' => 400, 'field' => 'is_core' )
+			);
+		}
+
+		$source = is_string( $request->get_param( 'source_label' ) ) ? trim( (string) $request->get_param( 'source_label' ) ) : '';
+
+		// AUD-03: asserting a CORE origin with an empty label defaults the
+		// provenance to the bare literal 'core' — the administrator's own
+		// assertion, identical to the override endpoint. An EMPTY label can
+		// never be stored (that was the 'unknown' + 'high' corruption).
+		if ( '' === $source && $is_core ) {
+			$source = 'core';
+		}
+
+		// AF-02 / AUD-03: a RECOGNIZED label is required for EVERY manual
+		// assertion of provenance, including a core one. An empty label can
+		// no longer stand in for "unknown", and an unrecognized label is
+		// rejected with 400 — never silently stored.
+		if ( '' === $source ) {
 			return new WP_Error(
 				'arm_invalid_label',
 				__( 'برچسب منشأ دستی الزامی است؛ منشأ ناشناخته با اطمینان بالا ثبت نمی‌شود.', 'synergy-role-manager' ),
@@ -271,9 +262,20 @@ class AttributionController {
 	}
 
 	public static function override_baseline_entry( WP_REST_Request $request ) {
-		$id      = (int) $request->get_param( 'id' );
-		$is_core = (bool) $request->get_param( 'is_core' );
-		$source  = trim( (string) $request->get_param( 'source' ) );
+		$id = (int) $request->get_param( 'id' );
+
+		// AUD-03: strict boolean for the override assertion as well.
+		$raw_is_core = $request->get_param( 'is_core' );
+		$is_core     = null === $raw_is_core ? false : InputValidator::boolean( $raw_is_core );
+		if ( null === $is_core ) {
+			return new WP_Error(
+				'arm_invalid_boolean',
+				__( 'مقدار is_core باید بولین معتبر باشد (true/false یا 1/0).', 'synergy-role-manager' ),
+				array( 'status' => 400, 'field' => 'is_core' )
+			);
+		}
+
+		$source = is_string( $request->get_param( 'source' ) ) ? trim( (string) $request->get_param( 'source' ) ) : '';
 
 		// AF-02: asserting a CORE origin with an empty label defaults the
 		// provenance to the bare literal 'core' (the admin's own assertion).
@@ -294,6 +296,22 @@ class AttributionController {
 		}
 
 		$current_user = wp_get_current_user();
+
+		// AUD-16: a missing override target is a MISSING RESOURCE (404), not an
+		// internal failure (500). The two are probed separately so a genuine
+		// record that simply is not there can never be reported as a server
+		// error, and a real storage failure can never be reported as 404.
+		$existing_entry = CoreBaselineReference::get_baseline_entry( $id );
+		if ( 'missing' === $existing_entry['status'] ) {
+			return new WP_Error( 'arm_baseline_not_found', __( 'مورد مرجع پایه یافت نشد.', 'synergy-role-manager' ), array( 'status' => 404 ) );
+		}
+		if ( 'error' === $existing_entry['status'] ) {
+			return new WP_Error(
+				'arm_storage_unavailable',
+				__( 'خواندن مرجع پایه ممکن نشد؛ جدول مربوطه در پایگاه داده در دسترس نیست.', 'synergy-role-manager' ),
+				array( 'status' => 503 )
+			);
+		}
 
 		$success = CoreBaselineReference::override_entry(
 			$id,

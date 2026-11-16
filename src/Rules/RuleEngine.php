@@ -94,6 +94,17 @@ class RuleEngine {
 		}
 
 		foreach ( $rules as $rule ) {
+			// INACTIVE RULES ARE SKIPPED, NOT EVALUATED. evaluate_rule()
+			// returns false for an inactive rule (its own fail-safe guard),
+			// and false is the MATCHING result for an 'allow' rule - so
+			// evaluating an inactive allow rule here inverted its meaning and
+			// withheld the capability (do_not_allow) instead of leaving it
+			// untouched. An inactive rule must have no effect at all,
+			// whichever action it declares.
+			if ( ! self::is_rule_active( $rule ) ) {
+				continue;
+			}
+
 			// If the rule is scoped to a specific role, skip it entirely for
 			// users who don't actually have that role - otherwise a rule
 			// meant only for "editor" would incorrectly apply to every user
@@ -140,9 +151,8 @@ class RuleEngine {
 	private static function evaluate_rule( array $rule, int $user_id, array $args ): bool {
 		// FAIL-SAFE: an inactive rule must never match, even if evaluate_rule
 		// is reached through reflection or a cache seeded outside the normal
-		// load path (which filters on is_active = 1). Database values arrive
-		// as 1/"1"/0/"0" - normalize explicitly, never with truthiness.
-		if ( empty( $rule['is_active'] ) || '0' === (string) $rule['is_active'] ) {
+		// load path (which filters on is_active = 1).
+		if ( ! self::is_rule_active( $rule ) ) {
 			return false;
 		}
 
@@ -189,6 +199,18 @@ class RuleEngine {
 
 		// Default AND.
 		return ! in_array( false, $results, true );
+	}
+
+	/**
+	 * Whether a rule row is active. Database values arrive as 1/"1"/0/"0"
+	 * (and booleans through the REST layer) - normalize explicitly, never
+	 * with truthiness, so a stored string "0" is inactive.
+	 */
+	private static function is_rule_active( array $rule ): bool {
+		if ( empty( $rule['is_active'] ) ) {
+			return false;
+		}
+		return '0' !== (string) $rule['is_active'];
 	}
 
 	/**

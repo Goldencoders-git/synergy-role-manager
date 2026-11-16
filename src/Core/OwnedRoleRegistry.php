@@ -40,6 +40,31 @@ class OwnedRoleRegistry {
 	const OPTION = 'arm_owned_roles';
 
 	/**
+	 * AUD-24 (Phase 3): key under which a role GENERATION token is stored
+	 * INSIDE the role's own entry in the WordPress roles option
+	 * (`{prefix}user_roles`, `WP_Roles::$role_key`).
+	 *
+	 * Why inside the role entry: WordPress has no generation counter, and a
+	 * role's <code>name</code>/<code>capabilities</code> are exactly what an
+	 * external re-creation reproduces. Core's WP_Roles::add_role() builds a
+	 * FRESH array for the key and WP_Roles::remove_role() unsets the entry,
+	 * so any re-creation of the same key necessarily discards this token
+	 * while ordinary capability edits (add_cap/remove_cap) preserve it. A
+	 * present, matching token is therefore positive evidence that the live
+	 * entry is the same stored entry this plugin created — not merely a role
+	 * with the same name and capabilities.
+	 *
+	 * Core ignores unknown entry keys (it only reads ['name'] and
+	 * ['capabilities']), so no capability or user-facing behaviour changes.
+	 */
+	const GENERATION_FIELD = 'arm_generation';
+
+	/**
+	 * Shape of a generation token: 32 lowercase hex characters (128 bits).
+	 */
+	const GENERATION_PATTERN = '/^[0-9a-f]{32}$/';
+
+	/**
 	 * Marks a role as ARM-owned at the moment it was created by ARM.
 	 *
 	 * @param string $role_key     The role key exactly as created (never
@@ -71,6 +96,153 @@ class OwnedRoleRegistry {
 		);
 
 		update_option( self::OPTION, $registry, false );
+	}
+
+	/**
+	 * AUD-24 (Phase 3): establishes a PROVABLE generation for a role this
+	 * plugin has just created.
+	 *
+	 * Mints a token, writes it into the role's own stored entry (see
+	 * GENERATION_FIELD), records the same token in the ownership ledger, and
+	 * verifies both by re-reading them. Returns the token only when both
+	 * landed and match; null otherwise (the caller must then fail closed —
+	 * a role whose generation cannot be proven must never become deletable
+	 * by an audit rollback).
+	 *
+	 * Requires an existing ownership lease (register() first): generation is
+	 * evidence ABOUT a lease, never a substitute for it.
+	 *
+	 * @param string $role_key Role key that was just created by this plugin.
+	 * @return string|null 32-hex token, or null when not provable.
+	 */
+	public static function establish_generation( string $role_key ): ?string {
+		if ( '' === $role_key || ! self::owns( $role_key ) ) {
+			return null;
+		}
+
+		$generation = self::mint_generation();
+
+		if ( ! self::stamp_generation( $role_key, $generation ) ) {
+			return null;
+		}
+
+		$registry = self::read();
+		if ( ! isset( $registry[ $role_key ] ) || ! is_array( $registry[ $role_key ] ) ) {
+			return null;
+		}
+		$registry[ $role_key ]['generation'] = $generation;
+
+		if ( false === update_option( self::OPTION, $registry, false ) ) {
+			return null;
+		}
+
+		$recorded = self::recorded_generation( $role_key );
+		$live     = self::current_generation( $role_key );
+
+		if ( null === $recorded || null === $live
+			|| ! hash_equals( $generation, $recorded ) || ! hash_equals( $generation, $live ) ) {
+			return null;
+		}
+
+		return $generation;
+	}
+
+	/**
+	 * Mints an unguessable generation token.
+	 *
+	 * @return string 32 lowercase hex characters.
+	 */
+	public static function mint_generation(): string {
+		return bin2hex( random_bytes( 16 ) );
+	}
+
+	/**
+	 * AUD-24: writes the generation token into the role's own entry in the
+	 * roles option, then verifies it by re-reading the stored registry.
+	 *
+	 * The entry is only touched when the role exists and its entry is an
+	 * array; nothing is created, removed or given a capability.
+	 *
+	 * @param string $role_key   Role key.
+	 * @param string $generation Token minted by mint_generation().
+	 * @return bool True only when the token is readable back afterwards.
+	 */
+	public static function stamp_generation( string $role_key, string $generation ): bool {
+		if ( '' === $role_key || 1 !== preg_match( self::GENERATION_PATTERN, $generation ) || ! function_exists( 'wp_roles' ) ) {
+			return false;
+		}
+
+		$wp_roles = wp_roles();
+		if ( ! is_object( $wp_roles ) || ! isset( $wp_roles->roles ) || ! is_array( $wp_roles->roles ) ) {
+			return false;
+		}
+		if ( ! isset( $wp_roles->roles[ $role_key ] ) || ! is_array( $wp_roles->roles[ $role_key ] ) ) {
+			return false;
+		}
+
+		$wp_roles->roles[ $role_key ][ self::GENERATION_FIELD ] = $generation;
+
+		$option = isset( $wp_roles->role_key ) && is_string( $wp_roles->role_key ) && '' !== $wp_roles->role_key
+			? $wp_roles->role_key
+			: 'wp_user_roles';
+
+		if ( false === update_option( $option, $wp_roles->roles ) ) {
+			return false;
+		}
+
+		$stored = self::current_generation( $role_key );
+
+		return null !== $stored && hash_equals( $generation, $stored );
+	}
+
+	/**
+	 * AUD-24: the generation token currently stored on the LIVE role entry,
+	 * or null when the entry carries none (a role this plugin never stamped,
+	 * or one re-created/re-registered since it was stamped).
+	 *
+	 * @param string $role_key Role key.
+	 * @return string|null
+	 */
+	public static function current_generation( string $role_key ): ?string {
+		if ( '' === $role_key || ! function_exists( 'wp_roles' ) ) {
+			return null;
+		}
+
+		$wp_roles = wp_roles();
+		if ( ! is_object( $wp_roles ) || ! isset( $wp_roles->roles ) || ! is_array( $wp_roles->roles ) ) {
+			return null;
+		}
+
+		$entry = $wp_roles->roles[ $role_key ] ?? null;
+		if ( ! is_array( $entry ) || ! isset( $entry[ self::GENERATION_FIELD ] ) || ! is_string( $entry[ self::GENERATION_FIELD ] ) ) {
+			return null;
+		}
+
+		$generation = $entry[ self::GENERATION_FIELD ];
+
+		return 1 === preg_match( self::GENERATION_PATTERN, $generation ) ? $generation : null;
+	}
+
+	/**
+	 * AUD-24: the generation recorded in the ownership ledger for this key's
+	 * current lease, or null when the ledger carries no evidence.
+	 *
+	 * @param string $role_key Role key.
+	 * @return string|null
+	 */
+	public static function recorded_generation( string $role_key ): ?string {
+		if ( '' === $role_key ) {
+			return null;
+		}
+
+		$registry = self::read();
+		$entry    = $registry[ $role_key ] ?? null;
+
+		if ( ! is_array( $entry ) || ! isset( $entry['generation'] ) || ! is_string( $entry['generation'] ) ) {
+			return null;
+		}
+
+		return 1 === preg_match( self::GENERATION_PATTERN, $entry['generation'] ) ? $entry['generation'] : null;
 	}
 
 	/**
@@ -141,6 +313,64 @@ class OwnedRoleRegistry {
 		}
 
 		return true;
+	}
+
+	/**
+	 * AUD-24: identity fingerprint of a role generation.
+	 *
+	 * WordPress roles carry no generation counter, so the closest honest
+	 * evidence of "this is the same role ARM created" is the full content
+	 * of the role: display name plus its complete capability map
+	 * (granted AND denied keys, order-independent). Two different roles
+	 * created under the same key by somebody else would have to reproduce
+	 * all of that to collide, which is exactly the protection the owner
+	 * asked for; it never claims cryptographic proof of authorship.
+	 *
+	 * @param string              $display_name Role display name.
+	 * @param array<string,mixed> $capabilities Capability map.
+	 * @return string 64-char hex.
+	 */
+	public static function role_fingerprint( string $display_name, array $capabilities ): string {
+		$normalized = array();
+		foreach ( $capabilities as $cap_key => $granted ) {
+			$normalized[ (string) $cap_key ] = (bool) $granted;
+		}
+		ksort( $normalized, SORT_STRING );
+
+		$parts = array();
+		foreach ( $normalized as $cap_key => $granted ) {
+			$parts[] = $cap_key . '=' . ( $granted ? '1' : '0' );
+		}
+
+		return hash( 'sha256', $display_name . "\0" . implode( "\n", $parts ) );
+	}
+
+	/**
+	 * Fingerprint of the role as it exists RIGHT NOW, or null when the role
+	 * is gone.
+	 *
+	 * @param string $role_key Role key.
+	 * @return array{fingerprint:string,display_name:string}|null
+	 */
+	public static function current_role_fingerprint( string $role_key ): ?array {
+		$role = function_exists( 'get_role' ) ? get_role( $role_key ) : null;
+		if ( ! $role ) {
+			return null;
+		}
+
+		global $wp_roles;
+		$display_name = isset( $wp_roles->role_names[ $role_key ] )
+			? (string) $wp_roles->role_names[ $role_key ]
+			: (string) ( $role->name ?? $role_key );
+
+		$capabilities = isset( $role->capabilities ) && is_array( $role->capabilities )
+			? $role->capabilities
+			: array();
+
+		return array(
+			'fingerprint'  => self::role_fingerprint( $display_name, $capabilities ),
+			'display_name' => $display_name,
+		);
 	}
 
 	/**

@@ -166,6 +166,15 @@ class AuditLogger {
 		global $wpdb;
 		$table = Database::table( 'audit_log' );
 
+		// PAGINATION GUARD: this is a public read used by the REST layer (which
+		// clamps) and by direct callers. A non-positive per_page previously
+		// reached `$total / $per_page` as a DivisionByZeroError fatal (a
+		// negative value meanwhile produced a "LIMIT -5" which fails on a real
+		// engine and read as a storage error). The page echo is clamped with
+		// it so the reported page always describes the rows actually read.
+		$page     = max( 1, $page );
+		$per_page = max( 1, $per_page );
+
 		$where  = array( '1=1' );
 		$params = array();
 

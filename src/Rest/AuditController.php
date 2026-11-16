@@ -139,14 +139,51 @@ class AuditController {
 		return new WP_REST_Response( $entry, 200 );
 	}
 
+	/**
+	 * AUD-05: the rollback response carries a machine-readable failure kind;
+	 * map it to the status that actually describes the outcome. A storage
+	 * failure is a server problem (503) and must never be reported as a 400
+	 * client error; a missing entry is 404; an already-rolled-back entry is
+	 * a 409 conflict; a refused protected/foreign role is 403.
+	 *
+	 * @param string $failure Failure kind from RollbackService.
+	 * @return int
+	 */
+	private static function rollback_status( string $failure ): int {
+		switch ( $failure ) {
+			case 'storage':
+				return 503;
+			case 'not_found':
+				return 404;
+			case 'conflict':
+				return 409;
+			case 'forbidden':
+				return 403;
+			default:
+				return 400;
+		}
+	}
+
 	public static function rollback( WP_REST_Request $request ) {
 		$id     = (int) $request->get_param( 'id' );
 		$result = RollbackService::rollback( $id );
 
-		if ( ! $result['success'] ) {
-			return new WP_Error( 'arm_rollback_failed', $result['message'], array( 'status' => 400 ) );
+		if ( empty( $result['success'] ) ) {
+			$failure = (string) ( $result['failure'] ?? 'invalid_input' );
+
+			return new WP_Error(
+				'arm_rollback_failed',
+				$result['message'],
+				array(
+					'status'  => self::rollback_status( $failure ),
+					'failure' => $failure,
+				)
+			);
 		}
 
+		// AUD-06: the primary outcome is preserved. A failed audit write is
+		// reported truthfully via audit_logged = false (the rollback itself
+		// succeeded and is NOT turned into an error).
 		return new WP_REST_Response( $result, 200 );
 	}
 }

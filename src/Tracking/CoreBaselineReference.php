@@ -175,10 +175,15 @@ class CoreBaselineReference {
 					'item_type'   => $row['item_type'],
 					'item_key'    => $row['item_key'],
 					'role_key'    => $row['role_key'],
+					// AUD-09/F-02A: the canonical identity hash is written with
+					// the row; the UNIQUE index on it prevents a re-capture (or a
+					// concurrent writer) from ever creating a second row for the
+					// same logical identity.
+					'item_hash'   => Database::item_hash( (string) $row['item_type'], (string) $row['item_key'], $row['role_key'] ),
 					'is_core'     => $row['is_core'],
 					'captured_at' => $row['captured_at'],
 				),
-				array( '%s', '%s', '%s', '%d', '%s' )
+				array( '%s', '%s', '%s', '%s', '%d', '%s' )
 			);
 			if ( false !== $ok ) {
 				++$captured;
@@ -281,6 +286,14 @@ class CoreBaselineReference {
 
 	/**
 	 * Returns true if the given role key was part of the original baseline.
+	 *
+	 * AUD-23: RETAINED PUBLIC COMPATIBILITY SURFACE. No internal caller uses
+	 * this helper today, but it is part of a public static class that
+	 * third-party integrations and the documented extension points can
+	 * call, so "no internal consumer" is not evidence that removal is safe.
+	 * Its semantics are pinned by BaselineHelperCompatibilityTest; it must
+	 * keep answering on `is_core = 1` rows only, and must answer false
+	 * (never fatal) when the baseline table is unreadable.
 	 */
 	public static function is_role_in_baseline( string $role_key ): bool {
 		global $wpdb;
@@ -299,6 +312,10 @@ class CoreBaselineReference {
 	/**
 	 * Returns true if the given (capability, role) pair was part of the
 	 * original baseline. role_key may be null to check "any role".
+	 *
+	 * AUD-23: RETAINED PUBLIC COMPATIBILITY SURFACE — see
+	 * is_role_in_baseline() above; the same compatibility and fail-safe
+	 * rules apply (pinned by BaselineHelperCompatibilityTest).
 	 */
 	public static function is_capability_in_baseline( string $cap_key, ?string $role_key = null ): bool {
 		global $wpdb;
@@ -322,6 +339,33 @@ class CoreBaselineReference {
 		}
 
 		return $count > 0;
+	}
+
+	/**
+	 * Single baseline row with an explicit three-state contract (AUD-16): the
+	 * override endpoint must be able to answer 404 for a genuinely missing
+	 * row and 503 for unreadable storage, instead of guessing from a boolean.
+	 *
+	 * @param int $entry_id Baseline row ID.
+	 * @return array{status:'found'|'missing'|'error', entry:?array}
+	 */
+	public static function get_baseline_entry( int $entry_id ): array {
+		global $wpdb;
+		$table = Database::table( 'core_baseline' );
+
+		// The error slot must describe THIS query: clear it first so a stale
+		// message from an earlier failing query cannot fake a storage error.
+		$wpdb->last_error = '';
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $entry_id ), ARRAY_A );
+
+		if ( is_array( $row ) ) {
+			return array( 'status' => 'found', 'entry' => $row );
+		}
+
+		return array(
+			'status' => ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) ? 'error' : 'missing',
+			'entry'  => null,
+		);
 	}
 
 	/**
@@ -514,6 +558,8 @@ class CoreBaselineReference {
 				'item_type'               => $item_type,
 				'item_key'                => $item_key,
 				'role_key'                => $role_key,
+				// AUD-09/F-02A: canonical identity hash, enforced UNIQUE.
+				'item_hash'               => Database::item_hash( $item_type, $item_key, $role_key ),
 				'is_core'                 => $is_core ? 1 : 0,
 				'is_manually_overridden'  => 1,
 				'overridden_source'       => $source_label,
@@ -521,7 +567,7 @@ class CoreBaselineReference {
 				'overridden_at'           => gmdate( 'Y-m-d H:i:s' ),
 				'captured_at'             => gmdate( 'Y-m-d H:i:s' ),
 			),
-			array( '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%d', '%s', '%s' )
 		);
 
 		if ( false === $ok ) {

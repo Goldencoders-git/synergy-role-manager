@@ -14,6 +14,8 @@
 namespace SynergyRoleManager\Rules;
 
 use SynergyRoleManager\Core\Database;
+use SynergyRoleManager\Core\InputValidator;
+use SynergyRoleManager\Core\ProtectedTargets;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -32,17 +34,11 @@ class RuleRepository {
 	 * is enforced server-side (repository validation) so the React UI can
 	 * never be the only line of defense.
 	 */
-	const PROTECTED_CAPABILITIES = array(
-		'manage_options',
-		'activate_plugins',
-		'read',
-		'edit_users',
-		'create_users',
-		'delete_users',
-		'promote_users',
-		'list_users',
-		'remove_users',
-	);
+	// AUD-23: single definition of the protected-capability policy. This
+	// constant used to duplicate Core\ProtectedTargets::PROTECTED_CAPABILITIES
+	// verbatim — two lists that could silently diverge, with the rule path
+	// honoring one and every other path honoring the other.
+	const PROTECTED_CAPABILITIES = ProtectedTargets::PROTECTED_CAPABILITIES;
 
 	/**
 	 * Identifier charset accepted for role/capability keys (WordPress role
@@ -51,7 +47,7 @@ class RuleRepository {
 	 * a meaningful identifier into a different one (that was the
 	 * sanitize_key() footgun: "EditPosts" silently became "editposts").
 	 */
-	const IDENTIFIER_PATTERN = '/^[A-Za-z0-9_.\-]{1,191}$/';
+	const IDENTIFIER_PATTERN = InputValidator::IDENTIFIER_PATTERN;
 
 	public static function get_all(): array {
 		global $wpdb;
@@ -80,13 +76,37 @@ class RuleRepository {
 		return $rows;
 	}
 
-	public static function get( int $id ): ?array {
+	/**
+	 * AUD-10: the nullable get() collapsed a STORAGE FAILURE and a genuinely
+	 * MISSING rule into the same `null`, so callers answered 404 for a broken
+	 * database. This three-state read keeps them distinct; get() remains as a
+	 * compatibility wrapper for callers that only need the row.
+	 *
+	 * @param int $id Rule ID.
+	 * @return array{status:'found'|'missing'|'error', rule:?array}
+	 */
+	public static function find( int $id ): array {
 		global $wpdb;
 		$table = Database::table( 'rules' );
 
+		// The error slot must describe THIS query (wpdb keeps the previous
+		// error text until something overwrites it).
+		$wpdb->last_error = '';
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ), ARRAY_A );
 
-		return $row ?: null;
+		if ( is_array( $row ) ) {
+			return array( 'status' => 'found', 'rule' => $row );
+		}
+
+		return array(
+			'status' => ( isset( $wpdb->last_error ) && '' !== (string) $wpdb->last_error ) ? 'error' : 'missing',
+			'rule'   => null,
+		);
+	}
+
+	public static function get( int $id ): ?array {
+		$found = self::find( $id );
+		return 'found' === $found['status'] ? $found['rule'] : null;
 	}
 
 	/**
@@ -145,7 +165,17 @@ class RuleRepository {
 	}
 
 	public static function update( int $id, array $data ): array {
-		$existing = self::get( $id );
+		// AUD-10: distinguish an unreadable storage from a missing row BEFORE
+		// deciding this is a 404 — a database failure is not "not found".
+		$lookup = self::find( $id );
+		if ( 'error' === $lookup['status'] ) {
+			return array(
+				'error'   => __( 'خواندن قانون ممکن نشد؛ جدول قوانین در پایگاه داده در دسترس نیست.', 'synergy-role-manager' ),
+				'failure' => 'db_read',
+			);
+		}
+
+		$existing = 'found' === $lookup['status'] ? $lookup['rule'] : null;
 		if ( ! $existing ) {
 			// Distinct failure kind so the REST layer can answer 404 (GET/DELETE
 			// use the same contract) instead of mistaking a missing resource
@@ -291,7 +321,7 @@ class RuleRepository {
 
 		// SAFETY: protected capabilities can never be targeted by a rule
 		// (deny rules on these would lock administrators out).
-		if ( in_array( strtolower( $data['capability_key'] ), self::PROTECTED_CAPABILITIES, true ) ) {
+		if ( ProtectedTargets::is_protected_capability( (string) $data['capability_key'] ) ) {
 			return array(
 				'valid'   => false,
 				/* translators: %s: capability name */
@@ -306,6 +336,19 @@ class RuleRepository {
 					'message' => __( 'کلید نقش نامعتبر است.', 'synergy-role-manager' ),
 				);
 			}
+
+			// AUD-15: a rule may never target the administrator role — a deny
+			// rule there would lock administrators out and an allow rule would
+			// silently narrow their access. The guard is centralized
+			// (ProtectedTargets) so every rule write path shares it.
+			if ( ProtectedTargets::denies_rule_scope( $data['role_key'] ) ) {
+				return array(
+					'valid'   => false,
+					/* translators: %s: role key */
+					'message' => sprintf( __( 'قانون نمی‌تواند نقش %s را هدف بگیرد (جلوگیری از قفل شدن مدیران).', 'synergy-role-manager' ), $data['role_key'] ),
+				);
+			}
+
 			if ( ! get_role( $data['role_key'] ) ) {
 				return array(
 					'valid'   => false,
@@ -318,7 +361,14 @@ class RuleRepository {
 			return array( 'valid' => false, 'message' => __( 'حداقل یک شرط باید تعریف شود.', 'synergy-role-manager' ) );
 		}
 
-		foreach ( $data['conditions'] as $index => $condition ) {
+		// array_values(): the payload arrives through REST/JSON, but a caller
+		// (or a hand-built request) can hand over a MAP instead of a list. A
+		// non-numeric key made `$index + 1` and the int-typed
+		// validate_condition() argument throw a TypeError, which surfaced as
+		// an uncaught HTTP 500 instead of the clean 400 validation error the
+		// contract promises for malformed payloads. Conditions carry no key
+		// semantics, so validation numbers them by position.
+		foreach ( array_values( $data['conditions'] ) as $index => $condition ) {
 			if ( ! is_array( $condition ) ) {
 				return array(
 					'valid'   => false,

@@ -12,7 +12,9 @@
 namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Audit\AuditLogger;
+use SynergyRoleManager\Core\InputValidator;
 use SynergyRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Core\ProtectedTargets;
 use SynergyRoleManager\Rules\RuleRepository;
 use SynergyRoleManager\Tracking\AttributionResolver;
 use WP_REST_Request;
@@ -50,15 +52,22 @@ class MatrixController {
 		);
 	}
 
-	public static function get_matrix( WP_REST_Request $request ): WP_REST_Response {
+	public static function get_matrix( WP_REST_Request $request ) {
 		global $wp_roles;
 		$wp_roles = null;
 		$roles    = wp_roles();
 
+		// AUD-07: a missing role registry is an honest empty state, never an
+		// uncontrolled iteration over null. Storage failures for the
+		// attribution read are reported (503) below instead of being cast to
+		// an empty set, so "no attribution rows" and "attribution unreadable"
+		// stay distinguishable.
+		$role_rows = isset( $roles->roles ) && is_array( $roles->roles ) ? $roles->roles : array();
+
 		$all_capabilities = array();
 		$grid             = array();
 
-		foreach ( $roles->roles as $role_key => $role_data ) {
+		foreach ( $role_rows as $role_key => $role_data ) {
 			$grid[ $role_key ] = array();
 			if ( ! empty( $role_data['capabilities'] ) ) {
 				foreach ( $role_data['capabilities'] as $cap_key => $granted ) {
@@ -83,7 +92,7 @@ class MatrixController {
 		sort( $capabilities );
 
 		$role_list = array();
-		foreach ( $roles->roles as $role_key => $role_data ) {
+		foreach ( $role_rows as $role_key => $role_data ) {
 			$role_list[] = array(
 				'role_key'     => $role_key,
 				'display_name' => $role_data['name'],
@@ -91,7 +100,20 @@ class MatrixController {
 		}
 
 		$attribution_map = array();
-		foreach ( AttributionResolver::get_all_attributions() as $row ) {
+		$attribution_rows = AttributionResolver::get_all_attributions();
+
+		// AUD-07 / DATA-010: null means the attribution storage failed. It is
+		// NOT an empty map: the grid is served without attribution silently
+		// losing provenance, so the read failure is surfaced explicitly.
+		if ( null === $attribution_rows ) {
+			return new WP_Error(
+				'arm_storage_unavailable',
+				__( 'خواندن دادهٔ منشأ ممکن نشد؛ جدول مربوطه در پایگاه داده در دسترس نیست.', 'synergy-role-manager' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		foreach ( $attribution_rows as $row ) {
 			if ( 'capability' === $row['item_type'] && $row['role_key'] ) {
 				$attribution_map[ $row['role_key'] . '|' . $row['item_key'] ] = array(
 					'source_type'      => $row['source_type'],
@@ -166,6 +188,19 @@ class MatrixController {
 					break;
 				}
 			}
+
+			// AUD-02: the grant/revoke direction is a BOOLEAN, never PHP
+			// truthiness. A form-encoded "false" used to coerce to true and
+			// silently GRANT a capability; it is now rejected with the rest of
+			// the batch (400) before any write happens.
+			if ( ! isset( $invalid_identifiers[ $index ] ) && null === InputValidator::boolean( $change['granted'] ) ) {
+				$invalid_identifiers[ $index ] = array(
+					'role'       => (string) $change['role'],
+					'capability' => (string) $change['capability'],
+					'code'       => 'invalid_boolean',
+					'field'      => 'granted',
+				);
+			}
 		}
 
 		if ( ! empty( $invalid_identifiers ) ) {
@@ -197,7 +232,20 @@ class MatrixController {
 
 			$role_key = (string) $change['role'];
 			$cap_key  = (string) $change['capability'];
-			$granted  = (bool) $change['granted'];
+			$granted  = InputValidator::boolean( $change['granted'] );
+
+			// Defensive: the batch-level validation above already rejected
+			// invalid booleans, so this path is only reachable for malformed
+			// rows arriving through a non-REST caller.
+			if ( null === $granted ) {
+				$skipped++;
+				$skipped_items[] = array(
+					'role'       => $role_key,
+					'capability' => $cap_key,
+					'code'       => 'invalid_boolean',
+				);
+				continue;
+			}
 
 			if ( '' === $role_key || '' === $cap_key ) {
 				$skipped++;
@@ -220,9 +268,11 @@ class MatrixController {
 				continue;
 			}
 
-			// SAFETY: never allow revoking capabilities from the
-			// administrator role via the matrix (self-lockout path).
-			if ( 'administrator' === $role_key && ! $granted && (bool) ( $role->capabilities[ $cap_key ] ?? false ) ) {
+			// SAFETY (AUD-15): never allow revoking capabilities from the
+			// administrator role via the matrix (self-lockout path). The rule
+			// itself lives in the centralized ProtectedTargets guard so no
+			// other mutation path can drift from it.
+			if ( ProtectedTargets::denies_matrix_transition( $role_key, $cap_key, (bool) ( $role->capabilities[ $cap_key ] ?? false ), $granted ) ) {
 				$errors[] = array(
 					'role'       => $role_key,
 					'capability' => $cap_key,
