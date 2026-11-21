@@ -22,6 +22,7 @@ import { useStoreActions, useStoreState } from 'easy-peasy';
 import { useSnackbar } from 'notistack';
 import PageHeader from '../components/common/PageHeader';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/StateViews';
+import ResponsiveTable from '../components/common/ResponsiveTable';
 import RuleFormDialog from '../components/rules/RuleFormDialog';
 
 export default function RulesPage() {
@@ -123,6 +124,11 @@ export default function RulesPage() {
 				) : rules.length === 0 ? (
 					<EmptyState message={t('rules.empty')} />
 				) : (
+					<ResponsiveTable
+						minWidth={820}
+						label={t('rules.title')}
+						data-testid="rules-table-scroll"
+					>
 					<Table size="small" data-testid="rules-table">
 						<TableHead>
 							<TableRow>
@@ -186,6 +192,7 @@ export default function RulesPage() {
 							))}
 						</TableBody>
 					</Table>
+					</ResponsiveTable>
 				)}
 			</Paper>
 

@@ -1,20 +1,40 @@
 @import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
 
-#arm-root {
-	direction: inherit;
-}
+// Direction is set as a dir attribute on #arm-root by App.js (from the
+// WordPress admin direction). No `direction: inherit` rule here: a CSS
+// declaration would override that attribute and fall back to <body>, which
+// is what used to let the panel and the WordPress admin page disagree.
 
+// F-RTL-3 / KI-16: WordPress gives admin content a direction-aware inline
+// padding (#wpcontent: 20px on desktop, 10px on small screens, mirrored in
+// RTL). Pulling one side in by a hard-coded 20px therefore produced an
+// off-screen edge in LTR and a leftover gap on the inline-end side at mobile
+// widths.
+//
+// The shell now measures that padding from the live admin page
+// (wpAdminChrome.js) and publishes it as physical --arm-wp-inset-left/right
+// on #arm-root. The margins below are physical too, deliberately: the admin
+// page follows WordPress' locale (RTL here) while the panel itself may be
+// English (LTR), so cancelling a *logical* start on both elements would land
+// on opposite sides. Physical values cancel exactly, in either panel language
+// and at every breakpoint, and leave all visual gutters to the plugin's own
+// spacing system (main padding).
 .arm-root-container {
-	margin-inline-start: -20px;
+	--arm-wp-inset-left: 0px;
+	--arm-wp-inset-right: 0px;
+	--arm-shell-clearance-left: 0px;
+	--arm-shell-clearance-right: 0px;
+	// Cancel WordPress' padding, then add whatever clearance the docked
+	// native admin menu needs on its physical side (0 on a consistent admin
+	// page; see measureShellClearance in wpAdminChrome.js). Both terms are
+	// physical, so no direction can swap them.
+	margin-left: calc(
+		var(--arm-shell-clearance-left) - var(--arm-wp-inset-left)
+	);
+	margin-right: calc(
+		var(--arm-shell-clearance-right) - var(--arm-wp-inset-right)
+	);
 }
-
-// F-RTL-3: WordPress gives admin content a fixed inset toward the native
-// admin menu (#wpcontent padding-left/right: 20px, mirrored per direction).
-// The margin-inline-start pull-in above cancels exactly that inset so the
-// plugin's own spacing system supplies the visual gap next to the admin
-// menu - with no direction-specific hard-coded offsets.
-// (No #wpcontent padding reset: zeroing WP's own inset changes the end-side
-// width in both LTR and RTL; the pull-in alone is exact and symmetric.)
 
 // WordPress admin notices / wrap styles can leak default margins; reset
 // inside our app boundary so MUI's own spacing system is the only source
@@ -31,10 +51,4 @@
 
 .arm-condition-card {
 	border-inline-start: 3px solid var(--arm-condition-accent, #0f766e);
-}
-
-@media (max-width: 768px) {
-	.arm-root-container {
-		margin-inline-start: 0;
-	}
 }

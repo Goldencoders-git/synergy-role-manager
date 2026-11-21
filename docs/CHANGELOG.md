@@ -6,8 +6,312 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/) and this 
 [Semantic Versioning](https://semver.org/) as far as practical for a WordPress plugin.
 
 ## [1.1.14] - 2026-10-24
+
+### Added
+
+- **User Guide page (`#/guide`)**: a new page in the React admin panel,
+  reachable as the last entry of the existing sidebar navigation, that
+  documents every page that already exists — Getting started, Dashboard,
+  Permission Matrix, Roles, Source Attribution, Audit Log, Rule Builder and
+  Settings. Each section gives the page's purpose, the controls it offers,
+  step-by-step instructions for its common operations and a “Good to know”
+  note for behaviour that surprises administrators (administrator-role
+  protection, partial bulk saves, protected capabilities and
+  `ARM_DISABLE_RULES`, the accepted attribution source labels, pagination
+  sizes).
+- **Table of contents with active-section highlighting**: a sticky contents
+  panel beside the guide (replaced by a “jump to a section” dropdown below
+  the `md` breakpoint) that scrolls to a section on click and highlights the
+  section currently being read. The list stays scrollable when the guide is
+  long, and a “Back to top” action is available in both layouts.
+- **Twelve instructional screenshots**: every guide section shows the real
+  screenshot of the page it documents (`assets/guide/*.png`, bundled into
+  `dist/`), with locale-specific captions that double as alt text.
+  `GuideScreenshot` resolves images from `assets/guide/` through a webpack
+  context, so replacing an image needs no code change, and a missing file
+  still renders a labelled placeholder naming the expected path.
+  `assets/guide/README.md` lists the twelve files and what each one shows.
+- **Cypress coverage for the new page**: `cypress/component/UserGuidePage.cy.js`
+  (section order, controls/steps/notes, numbered contents in both locales,
+  scroll spy, jump menu, real-image decoding contract) and
+  `cypress/e2e/guide/user-guide.cy.js` (sidebar entry, deep link, contents
+  navigation, bundled screenshots, back-to-top, small-screen jump menu,
+  English/LTR and Persian/RTL switching, and that other admin pages still
+  navigate normally).
+
+### Fixed
+
+- **Contents highlight lagged behind the clicked entry**: the scroll spy used a
+  hard-coded reading line (140 px) that sat *above* where a section heading
+  actually lands under the sticky app bar, so clicking an entry left the
+  previous entry highlighted. The reading line is now measured from the bottom
+  of the sticky app bar, and a contents click positions the heading exactly on
+  that line, so the clicked entry is the highlighted entry.
+- **“Back to top” stopped short of the top**: it aligned the first section's
+  heading on the reading line, leaving the page scrolled past its own title.
+  Both back-to-top actions (desktop panel and small-screen footer) now return
+  to the very top of the page.
+
+### Implementation decisions
+
+- **Guide copy lives in the existing i18n locale files** (`guide.*` in both
+  `fa` and `en`), not in a parallel content system: the page is bilingual by
+  default, follows the panel language switch at runtime and stays under the
+  existing key-parity contract of `TranslationContractsTest`.
+- **Contents entries scroll programmatically instead of using `#anchor`
+  links.** The panel is mounted inside a `HashRouter`; an `href="#section"`
+  would be interpreted as a route and navigate away from the guide. Entries
+  are buttons with `aria-current`, and the route hash is asserted to stay on
+  `#/guide`.
+- **Scroll-spy uses one passive, rAF-throttled scroll listener** rather than
+  an `IntersectionObserver` band, so the final (often short) section is still
+  highlighted when the page is scrolled to the bottom.
+- **No scope expansion**: no new dependency, no API, database, capability or
+  authorization change, no change to any existing page's behaviour, and no
+  redesign — the page reuses `PageHeader`, the MUI theme and the established
+  `data-testid` conventions.
+
+### Acceptance criteria (this task)
+
+1. All existing user-facing pages and features are covered by a section.
+2. The guide is reachable from the main admin navigation and by deep link
+   (`#/guide`) without touching any other navigation behaviour.
+3. The contents list scrolls to the matching section and marks it active.
+4. The active section is highlighted while scrolling, including at the end of
+   the page.
+5. Screenshots render from `assets/guide/` when present and show an
+   identifiable placeholder (file path + caption) when absent.
+6. Layout works at desktop and phone widths (sticky panel vs. jump menu, no
+   horizontal overflow).
+7. No regression on existing pages (production build and full PHPUnit suite
+   stay green; the existing Cypress suites are unchanged).
+
+### Verification
+
+- `npm run build` — **exit 0** (production bundle, 3 known webpack
+  performance warnings only).
+- `npm run test:php` — **OK (507 tests, 3135 assertions)**, exit 0; the locale
+  parity assertions cover the new `guide.*` keys.
+- `npx cypress run --component --browser chrome` — **65 / 65 passing**,
+  10 specs, exit 0; the guide component spec passes 12 / 12.
+- `npm run test:e2e` (real WordPress admin at `http://projects.test`) —
+  **49 / 49 passing**, 8 specs, exit 0; the guide E2E spec passes 9 / 9.
+- Rendered in headless Chrome (1440×900 and 390×844) against a harness that
+  mounts the real `App`: 8 sections, all twelve images decoded, “User Guide”
+  present in the sidebar, contents clicks scrolling the section under the
+  sticky bar while the hash stayed `#/guide`, the sidebar collapsing to the
+  jump menu at 390 px, and Persian/RTL plus English/LTR rendering verified.
+- A temporary probe image placed at `assets/guide/overview.png` replaced
+  exactly that placeholder (12 → 11 placeholders) and was removed afterwards.
+- No browser or test infrastructure was installed: the runs use the machine's
+  existing Chrome.
+
+The contents numbering in the English and Persian tables of contents is the
+same (the number comes from the section order, not from the locale); the guide
+QA replaced an earlier assertion that expected the wrong position.
+
+### Limitations
+
+- `cypress verify`'s Electron smoke test hangs in this environment, so both
+  Cypress layers must be run with `--browser chrome` (or `--browser chrome`
+  through `npm run test:e2e:chrome`). This is recorded in `KNOWN-ISSUES.md`
+  KI-11.
+- The shared admin drawer placed the language switch just below the fold at
+  1440×900 (`KNOWN-ISSUES.md` KI-15). Superseded on 2026-11-19: the switch no
+  longer exists (see the correction below), so there is no control to place.
+
+### Corrected — RTL/LTR placement and WordPress language source (2026-11-19)
+
+- **The plugin no longer has a language switch.** The Persian/English toggle
+  in the top bar is removed, no selector replaced it, and the plugin-side
+  language preference and its persistence are gone. WordPress' admin language
+  (`get_user_locale()`) is the single source of truth for the panel's copy, and
+  WordPress' `is_rtl()` for its direction; both arrive in `ARM_CONFIG` and are
+  resolved in `assets/src/contexts/wpLocale.js`. All existing `fa` and `en`
+  translations, and the translation infrastructure, are unchanged.
+- **Direction is scoped to the plugin** (`#arm-root`), never `<html>`: the
+  WordPress admin page keeps the layout WordPress rendered, so the panel can
+  no longer flip the native menu and its own margins apart.
+- **Desktop placement follows the real menu.** The shell measures the docked
+  WordPress menu's rectangle, derives which physical side it occupies, and
+  adds the clearance the shell needs, so the application occupies only the
+  area the native menu leaves free — to its right in English/LTR, to its left
+  in Persian/RTL. Previously the panel's own language decided the side, so an
+  English panel on a Persian admin drew the shell (and its fixed sidebar)
+  inside the area the menu occupies. The `#arm-root { direction: inherit }`
+  rule that overrode the `dir` attribute is removed; sides are cancelled with
+  physical insets, which no direction can swap.
+- **The mobile drawer opens from the WordPress side** in both languages. Its
+  paper is portaled to `<body>`, so it now carries the direction explicitly
+  and is capped at `maxWidth: 100vw`; both drawer papers take their top and
+  height from the measured admin-bar offset instead of
+  `--wp-admin--admin-bar--height`, which stays 46 px after WordPress switches
+  the bar to `position: absolute` and it scrolls away.
+- **Fixed sidebar no longer lands one scrollbar inside the menu in RTL**: its
+  right-hand inset was measured from `documentElement.clientWidth`, but a fixed
+  element's right offset is resolved against the initial containing block whose
+  right edge is the viewport edge — and RTL paints the scrollbar on the left, so
+  the sidebar overlapped the native menu by exactly 15 px as soon as a page grew
+  a scrollbar. The inset is now measured from `window.innerWidth`, which is also
+  stable when a scrollbar appears.
+- **Tests**: `cypress/e2e/layout/admin-shell.cy.js` now drives the language the
+  way an administrator does — through the WordPress user locale, via a
+  test-only Cypress task that writes the same user meta the profile screen
+  writes — and asserts placement, drawer side, keyboard behaviour and the
+  absence of any plugin language switch across 2 languages × 5 viewports ×
+  3 scroll positions.
+
+### Fixed — Responsive tables (2026-11-19)
+
+- **Data tables stay usable on narrow viewports.** The Roles, Source
+  Attribution (resolved and baseline), Audit Log and Rule Builder tables were
+  rendered directly inside a `Paper` with no scroll container and no minimum
+  width, so on a phone-width viewport their columns were squeezed and clipped,
+  and unbreakable content (role/capability keys, IP addresses, dates) pushed
+  the table past the `Paper` until the whole admin page scrolled sideways.
+- **New shared wrapper `ResponsiveTable`** (`assets/src/components/common/`):
+  the table keeps a per-page minimum width, the overflow scrolls *inside* the
+  table's own container, touch scrolling works, the container is a
+  keyboard-reachable named region, and RTL/LTR each scroll from their own start
+  edge. Every column stays present and reachable at 1440×900, 768×1024,
+  390×844 and 360×800 in both languages; no column is hidden to fit and no
+  page-level horizontal overflow is introduced. The Permission Matrix's
+  `DataGrid` (the reference behaviour) is unchanged.
+
+### Fixed — Language-specific User Guide screenshots (2026-11-19)
+
+- **The guide's twelve screenshots now come from the WordPress admin
+  language's own folder**: `assets/guide/en/` for an English admin,
+  `assets/guide/fa/` for a Persian one, same file names in both. The selection
+  reads the locale WordPress resolved (`ARM_CONFIG.locale`), not a plugin
+  preference — there is still no language switch and no stored language. Each
+  language folder is an independent webpack source (see the RTL/alignment note
+  below): there is no shared flat fallback and no fallback to the other
+  language's folder, so a picture added to one folder can never satisfy the
+  other language. Captions, alt text, sections, contents navigation and
+  screenshot assignments are unchanged.
+- **Asset note**: the `en/` and `fa/` files are currently byte-identical copies,
+  so the two languages show the same picture until distinct captures are
+  supplied; webpack deduplicates them, so the bundle emits 12 unique image
+  assets rather than 24.
+
+### Fixed — RTL sidebar alignment and mobile drawer direction (2026-11-19)
+
+- **Persian (RTL) desktop: the sidebar now sits exactly on the native
+  WordPress menu's edge.** The permanent sidebar is a viewport-fixed box, so
+  its position came from a measured viewport inset that was rounded to whole
+  CSS pixels. Any fractional admin layout edge (browser zoom other than 100%,
+  DPR scaling, a fractional menu/content width) then left a sub-pixel gap or
+  overlap along the whole height of the sidebar. The inset and the shell
+  clearance it is derived from are now published with sub-pixel precision, so
+  the sidebar edge and the native menu edge coincide; no negative margin or
+  viewport-specific visual patch was used, and the English desktop layout is
+  byte-for-byte unchanged.
+- **Persian (RTL) mobile: the drawer opens from the RIGHT edge, not across the
+  page.** MUI docks a horizontal drawer by its physical anchor, but derives the
+  Slide transition direction from that anchor *after* flipping horizontal
+  anchors for RTL. With the physical anchor `right` the paper was docked on the
+  right while its transition was computed for `left`, so it started one
+  viewport to the left and swept across the page - over the RTL scrollbar, which
+  browsers paint on the left. The transition direction is now stated explicitly
+  in the same physical terms as the anchor (identical to what MUI already
+  computed in LTR), so the drawer enters from, and stays anchored to, the right
+  edge and never covers the scrollbar. LTR behaviour is unchanged.
+- **Guide screenshots: the two language folders are independent sources.**
+  `assets/guide/en/` and `assets/guide/fa/` are now two separate webpack
+  contexts with no shared or cross-language fallback; a figure whose file is
+  missing for the active language renders the labelled placeholder naming the
+  exact expected path instead of borrowing the other language's picture.
+  Identical file contents today therefore do not consolidate the two sources.
+
+### Fixed — RTL desktop sidebar gap and browser zoom stability (2026-11-20)
+
+- **Persian (RTL) desktop: the sidebar no longer stands one scrollbar away
+  from the native WordPress menu.** The permanent sidebar is a viewport-fixed
+  box, so its menu-facing edge is placed by a measured inset, and that inset
+  was arithmetic on `window.innerWidth`. A real browser paints its classic
+  scrollbar on the LEFT of an RTL page, so the fixed containing block ends at
+  `documentElement.clientWidth` - 15 CSS px short of `innerWidth` at 100 %, and
+  `15 / zoom` at every other step - while the plugin's `#wpcontent` box is
+  measured in the `clientWidth` space. The two spaces were mixed, which pushed
+  the sidebar one scrollbar off the menu. A zero-height fixed probe rendered
+  inside the shell now reports the edges the sidebar's `left:`/`right:` really
+  resolve against, and the inset is derived from those, so no scrollbar
+  arithmetic exists anywhere. (Cypress' Electron browser uses overlay
+  scrollbars, which is why the suite previously reported the sidebar flush.)
+- **Browser zoom no longer leaves the sidebar on a stale offset.** A zoom step
+  that crosses WordPress' auto-fold breakpoint fires `resize` *before*
+  WordPress folds the menu (160 px -> 36 px) and pulls `#wpcontent` in to
+  match; no further event fires for that reflow, so the single measurement
+  taken on `resize` recorded the pre-zoom chrome and the fixed sidebar kept its
+  old inset (a measured 124 px gap at 150 % zoom that never corrected itself).
+  The shell now re-measures over a settling window, whenever the admin chrome
+  changes size (`ResizeObserver` on `#wpcontent`, `#wpbody-content`,
+  `#adminmenuwrap`, `#arm-root`, `#wpadminbar`), on `visualViewport` resize and
+  on a device-pixel-ratio change.
+- **Sub-pixel edges are honoured (carried over from the previous correction)**:
+  the inset and the shell clearance it is derived from are published with
+  sub-pixel precision, so a fractional admin layout cannot leave a hairline
+  seam or overlap along the sidebar's height.
+- **New tests**: `cypress/component/AppLayout.cy.js` asserts that moving the
+  probe's edge moves the inset (and that `innerWidth` is not consulted) and
+  that a 160.4 px admin layout keeps a fractional inset;
+  `cypress/e2e/layout/admin-shell.cy.js` asserts the sidebar's edge against
+  WordPress' own menu box to 0.05 px and adds, in both languages, a test that
+  folds the menu after the page has settled and requires the sidebar to
+  re-anchor. Measured in Chrome at 67 %, 80 %, 100 %, 125 % and 150 % zoom the
+  sidebar-to-menu distance is 0.000-0.023 px, converging within ~290 ms.
+
+### Fixed — mobile drawer belongs to the plugin application (2026-11-20)
+
+- **Persian (RTL) mobile: the drawer opens below the plugin's own top bar and
+  inside the plugin shell, not against the browser viewport.** It is portaled
+  to `<body>`, so it was positioned with `top: <admin bar height>` - the bottom
+  of the *native* admin bar, which is exactly where the plugin's top bar
+  starts, so the drawer replaced the application's toolbar while open - and
+  with its anchor on the viewport edge. With a classic scrollbar the layout
+  viewport is 15 CSS px narrower than `window.innerWidth`, so the drawer's
+  right edge landed on the strip the scrollbar occupies. Its top now comes
+  from the measured bottom edge of the plugin top bar
+  (`--arm-appbar-bottom`) and its side from the same measured shell inset the
+  desktop sidebar uses; MUI's modal root spans the layout viewport and clips
+  the paper to it. English (LTR) keeps its left-side drawer and its entry
+  direction; only the boundary it is measured against changed.
+- **The opening animation starts at the shell's edge and never paints over
+  the scrollbar.** Slide translates the paper a full drawer width outwards
+  before it slides in, so the entry frames used to cover the scrollbar strip.
+  The modal root now clips its content (`contain: paint`), and a hit test with
+  the paper forced a full width past the boundary confirms the strip is never
+  painted or intercepted by the drawer.
+- **The drawer boundary test no longer assumes the scrollbar's side.** The E2E
+  assertion compared the modal root's right edge with
+  `documentElement.clientWidth`, a width, so it only held when the classic
+  scrollbar sat on the trailing edge; Cypress' Electron browser paints the RTL
+  scrollbar on the leading edge, which failed the suite with `expected 390 to
+  be at most 375.05` even though the drawer, backdrop and paper were all
+  correctly contained. The test now derives the viewport's edges from the
+  document element, locates the scrollbar strip on whichever side is left
+  uncovered, and asserts that no drawer layer reaches into it and that a hit
+  test there never lands inside the drawer. No application code changed - see
+  KNOWN-ISSUES §8.5.
+- **The page keeps its own scrollbar while the drawer is open.** The drawer no
+  longer uses MUI's scroll lock (which hides the classic scrollbar and
+  compensates with 15 px of body padding - moving the layout viewport out from
+  under the drawer). Modality is unchanged: the backdrop still blocks the
+  panel, Escape and backdrop clicks still close the drawer, and navigation
+  closes it as before. The backdrop now dims the plugin application (from the
+  top bar's bottom edge) instead of WordPress' chrome.
+- **New tests**: `cypress/component/AppLayout.cy.js` asserts the drawer
+  against the plugin top bar (including a real 32 px admin bar above it, to
+  prove the drawer follows the plugin bar and not the admin bar), the clip and
+  the scoped backdrop; `cypress/e2e/layout/admin-shell.cy.js` asserts the same
+  in the real WordPress admin for both languages, and asserts the direction of
+  travel of the opening frames against the shell boundary.
+
 ### Changed
-- **Version upgraded
+
+- **Version headers**: plugin header, `readme.txt` stable tag and changelog
+  aligned on 1.1.14.
 
 ## [1.1.13] - 2026-10-20
 

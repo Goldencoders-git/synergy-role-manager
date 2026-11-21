@@ -31,8 +31,68 @@ module.exports = defineConfig({
 			restNamespace: 'synergy-role-manager/v1',
 		},
 		setupNodeEvents(on, config) {
-			// Reserved for future custom tasks (e.g. direct DB resets between
-			// test runs via a WP-CLI task). Intentionally minimal for now.
+			// -----------------------------------------------------------------
+			// WordPress admin language (test-only bridge)
+			// -----------------------------------------------------------------
+			// The plugin no longer has a language switch: the WordPress admin
+			// language is the single source of truth. The profile screen cannot
+			// produce "English" on a Persian install (WordPress maps en_US to the
+			// site default, which is Persian here), so the E2E suite writes the
+			// same user meta the profile form writes - through WordPress' own API
+			// (update_user_meta), from a short PHP CLI call that boots wp-load.
+			// Nothing in the plugin or the site's options is touched, and each
+			// spec restores the locale it found.
+			const path = require('path');
+			const { execFile } = require('child_process');
+			const wpRoot = path.resolve(__dirname, '../../..');
+			const phpBin = process.env.PHP_BIN || 'php';
+
+			// Asynchronous on purpose: a synchronous child process blocks
+			// Cypress' own Node event loop, which stops the browser<->server
+			// task channel from answering and turns a slow PHP boot into a
+			// `cy.task` timeout. Xdebug is disabled for the call because this
+			// install runs with it enabled and a debugging client connect can
+			// stall a CLI process that has no request to serve.
+			const runWp = (code) =>
+				new Promise((resolve, reject) => {
+					execFile(
+						phpBin,
+						['-d', 'xdebug.mode=off', '-d', 'display_errors=0', '-r', code],
+						{ cwd: wpRoot, encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 },
+						(error, stdout, stderr) => {
+							if (error) {
+								reject(
+									new Error(
+										`wp CLI call failed: ${error.message}\n${String(stderr).slice(0, 500)}`
+									)
+								);
+								return;
+							}
+							resolve(String(stdout).trim());
+						}
+					);
+				});
+
+			const userLookup = (login) =>
+				`require 'wp-load.php'; $u = get_user_by('login', ${JSON.stringify(login)});` +
+				` if (!$u) { fwrite(STDERR, 'user not found'); exit(1); }`;
+
+			on('task', {
+				getWpUserLocale({ login }) {
+					return runWp(
+						userLookup(login) +
+							` echo (string) get_user_meta($u->ID, 'locale', true);`
+					);
+				},
+				setWpUserLocale({ login, locale }) {
+					return runWp(
+						userLookup(login) +
+							` update_user_meta($u->ID, 'locale', ${JSON.stringify(locale)});` +
+							` echo (string) get_user_meta($u->ID, 'locale', true);`
+					);
+				},
+			});
+
 			// NOTE: the local proxy bypass for projects.test is applied by
 			// cypress/run-e2e-with-proxy-bypass.js (npm run test:e2e), because
 			// the Cypress networking layer reads proxy environment variables

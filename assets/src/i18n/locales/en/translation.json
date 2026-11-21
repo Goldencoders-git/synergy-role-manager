@@ -10,7 +10,8 @@
 		"attribution": "Source Attribution",
 		"audit": "Audit Log",
 		"rules": "Rule Builder",
-		"settings": "Settings"
+		"settings": "Settings",
+		"guide": "User Guide"
 	},
 	"common": {
 		"save": "Save",
@@ -260,5 +261,207 @@
 		"enableBacktrace": "Enable precise call tracking",
 		"enableBacktraceHint": "Disabling this can slightly improve performance, but reduces source attribution accuracy",
 		"settingsSaved": "Settings saved successfully"
+	},
+	"guide": {
+		"title": "User Guide",
+		"description": "What every page of this panel does and how to use it safely",
+		"toc": "Contents",
+		"jumpToSection": "Jump to a section",
+		"backToTop": "Back to top",
+		"purposeTitle": "Purpose",
+		"controlsTitle": "What you will see",
+		"stepsTitle": "Step by step",
+		"noteTitle": "Good to know",
+		"screenshotPending": "Screenshot pending",
+		"screenshotHint": "The project owner will add this image at the path shown below.",
+		"sections": {
+			"getting-started": {
+				"title": "Getting started",
+				"purpose": "This panel manages the WordPress roles on this site and the capabilities (permission keys) attached to them. Every page is listed in the left menu in the same order as this guide, so you can read it from top to bottom or jump straight to the page you need.",
+				"controls": [
+					"The left menu switches between pages. The page you are on stays highlighted and the top bar repeats its name.",
+					"The language switch at the bottom of the menu changes the whole panel between Persian (right to left) and English (left to right).",
+					"Changes are only stored when you press the save or confirm button. Closing a dialog with Cancel leaves everything untouched.",
+					"Results appear as notifications in the corner of the screen: green for success, amber for a warning and red for an error.",
+					"Bulk or destructive actions (saving the matrix, deleting a role or a rule, rolling back a change) always ask for confirmation first."
+				],
+				"steps": [
+					"Open the plugin from the WordPress admin menu (Synergy: Permissions).",
+					"Choose a page in the left menu. On narrow screens, open the menu with the button in the top bar.",
+					"Read the matching section of this guide before changing anything on that page.",
+					"Use the contents list beside this guide to jump straight to a section."
+				],
+				"note": "When a page shows an error message with a Retry button, the data could not be loaded. Retry instead of assuming the list is empty.",
+				"screenshots": [
+					{ "file": "overview", "caption": "The admin panel with the left navigation menu and the language switch." }
+				]
+			},
+			"dashboard": {
+				"title": "Dashboard",
+				"purpose": "The dashboard is a read-only summary of the site's access configuration. It never changes anything; it only shows what the other pages contain.",
+				"controls": [
+					"Total roles: every role registered on the site, including the WordPress defaults.",
+					"Total capabilities: distinct capability keys assigned across all roles.",
+					"Audit entries: the number of changes recorded in the audit log.",
+					"Active rules: active rules out of all rules defined in the rule builder.",
+					"Role distribution: a bar for each role showing how many users are assigned to it.",
+					"Recent activity: the five most recent audit entries, with a link to the full audit log.",
+					"Quick actions: buttons that jump to the management pages."
+				],
+				"steps": [
+					"Start here after installing or updating the plugin to confirm the numbers match your expectations.",
+					"Open the audit log from Recent activity when you need the full history behind a change.",
+					"Use Quick actions to reach the page you want to work on."
+				],
+				"note": "If a warning says that some data sources are unavailable, the displayed numbers may be incomplete. Reload the page once the problem is resolved.",
+				"screenshots": [
+					{ "file": "dashboard", "caption": "Dashboard statistics, role distribution and recent activity." }
+				]
+			},
+			"matrix": {
+				"title": "Permission Matrix",
+				"purpose": "The permission matrix shows every capability as a row and every role as a column. Ticking a cell grants that capability to that role and clearing it revokes it. Nothing is written until you save.",
+				"controls": [
+					"Role filter: show the column of a single role.",
+					"Capability filter: type part of a capability key to narrow the rows.",
+					"Checkbox in a cell: the current grant state. A ticked box means the role has the capability.",
+					"Source chip next to a box: where that grant came from, when it is known.",
+					"Pending changes chip: how many cells you changed but have not saved yet.",
+					"Discard changes: throw away every unsaved change and reload the matrix.",
+					"Save changes: sends all pending changes in one request, after a confirmation.",
+					"Pagination at the bottom of the grid: 25, 50 or 100 rows per page."
+				],
+				"steps": [
+					"Optionally filter by role or search for a capability to reduce the grid.",
+					"Click the checkboxes you want to change. The pending changes chip counts them.",
+					"Review the count, then press Save changes and confirm the dialog.",
+					"Read the notification: a complete success, a partial result that names how many changes were refused, or an error.",
+					"Press Discard changes if you change your mind before saving."
+				],
+				"note": "Some revocations are refused on purpose to keep the administrator role usable. The notification reports how many changes were applied and how many were refused, and rows the server skipped are listed by name.",
+				"screenshots": [
+					{ "file": "matrix", "caption": "Permission matrix with the role filter, capability search and grant checkboxes." },
+					{ "file": "matrix-save", "caption": "The confirmation dialog shown before a bulk save." }
+				]
+			},
+			"roles": {
+				"title": "Roles",
+				"purpose": "The roles page lists every role on the site with its key, display name, number of capabilities and number of users. Use it to create empty roles and to delete roles you no longer need.",
+				"controls": [
+					"Role key: the internal identifier WordPress stores; lowercase letters, numbers and underscores only.",
+					"Display name: the human readable label.",
+					"Capabilities: how many capabilities the role currently has.",
+					"Users: how many users are assigned to the role.",
+					"Trash icon: delete the role, after a confirmation.",
+					"Lock icon: the administrator role, which can never be deleted."
+				],
+				"steps": [
+					"Press Create new role.",
+					"Enter a role key such as content_editor, then a display name.",
+					"Press Create. The role is added to the list and becomes assignable in WordPress like any other role.",
+					"Grant its capabilities on the Permission Matrix page.",
+					"To remove a role, press the trash icon and confirm."
+				],
+				"note": "A role that is still assigned to users cannot be deleted; the panel tells you how many users are blocking it. Move those users to another role first.",
+				"screenshots": [
+					{ "file": "roles", "caption": "Roles table with capability and user counts." },
+					{ "file": "roles-create", "caption": "Create new role dialog with the role key and display name fields." }
+				]
+			},
+			"attribution": {
+				"title": "Source Attribution",
+				"purpose": "Source attribution explains what created each role and capability: WordPress core, a plugin, a theme, a must-use plugin or a manual action. It also lets you correct wrong classifications.",
+				"controls": [
+					"Resolved tab: one row per item, with its type, key, role, source, confidence and detection method.",
+					"Source chip: the detected or manually registered source.",
+					"Confidence: high, medium or low, describing how certain the detection is.",
+					"Detection method: snapshot diff, call tracking or baseline reference.",
+					"Re-run reconciliation: recalculate the table after plugins were activated or deactivated.",
+					"Baseline tab: the reference list of items that existed when the plugin was first activated.",
+					"Edit: correct a baseline row that was wrongly marked as core.",
+					"Add new entry: record an item that is missing from the baseline."
+				],
+				"steps": [
+					"Press Re-run reconciliation after installing, activating or removing plugins, then read the refreshed table.",
+					"To correct a wrong core classification, open the Baseline tab, press Edit on the row, choose Mark as core or leave it cleared, enter the actual source label and save.",
+					"To add a missing item, press Add new entry, choose role or capability, fill in the key and source, then save.",
+					"Rows you corrected are marked Manually corrected and keep your label."
+				],
+				"note": "The server validates the source label. Accepted values are core, manual, manual:note, plugin:slug, theme:slug, mu-plugin and mu-plugin:slug; anything else is rejected before saving. A chip reading Not registered means no one has registered an origin for that item yet.",
+				"screenshots": [
+					{ "file": "attribution", "caption": "Resolved attribution table with source, confidence and detection method columns." },
+					{ "file": "attribution-baseline", "caption": "Baseline panel with the edit dialog for manual correction." }
+				]
+			},
+			"audit": {
+				"title": "Audit Log",
+				"purpose": "The audit log is the complete history of role and capability changes, including rule changes. Each record keeps the state before and after a change, so the change can be inspected or rolled back.",
+				"controls": [
+					"Date, action, item, user and IP address of every recorded change.",
+					"Eye icon: open the before and after state of that change.",
+					"Rollback icon: restore the state before that change, after a confirmation.",
+					"Green check: the change has already been rolled back.",
+					"Pagination: 20 records per page."
+				],
+				"steps": [
+					"Find the change you are interested in and open its details to compare before and after.",
+					"Press the rollback icon on the row, then confirm.",
+					"Wait for the success notification; the row is then marked as rolled back.",
+					"Reload the page to see the effect on the other pages."
+				],
+				"note": "Only changes that can actually be restored show the rollback icon. A rollback is itself recorded in the log, so nothing disappears from the history.",
+				"screenshots": [
+					{ "file": "audit", "caption": "Audit log table with action, item, user and rollback controls." }
+				]
+			},
+			"rules": {
+				"title": "Rule Builder",
+				"purpose": "The rule builder adds conditional restrictions on top of the matrix. A rule targets one capability and either denies access when its conditions match or allows access only when they match. Rules are evaluated in priority order.",
+				"controls": [
+					"Rule name and description: for humans only, they do not affect evaluation.",
+					"Target capability: the capability the rule applies to. Protected capabilities cannot be selected.",
+					"Role: optional; leave it empty to apply the rule to every role.",
+					"Condition logic: all conditions must match (AND) or at least one must match (OR).",
+					"Action: deny access when matched, or allow access only when matched.",
+					"Priority: lower numbers are evaluated first.",
+					"Active switch: inactive rules are kept but not evaluated.",
+					"Conditions: at least one is required. Available types are time range, IP address, content ownership and user metadata.",
+					"Active chip in the table: whether the rule is currently evaluated."
+				],
+				"steps": [
+					"Press New rule.",
+					"Enter a name and, optionally, a description.",
+					"Pick the target capability with the searchable field and a role if the rule is role specific.",
+					"Choose the condition logic, the action and the priority.",
+					"Add at least one condition and fill in its fields; incomplete conditions are reported above the condition list.",
+					"Leave the Active switch on to enforce the rule immediately, then press Save.",
+					"Use the edit icon to change a rule and the trash icon to delete it after a confirmation."
+				],
+				"note": "Critical capabilities such as manage_options, activate_plugins and read can never be targeted, so administrators always keep access to the site. In an emergency, add the ARM_DISABLE_RULES constant to wp-config.php to switch all rules off.",
+				"screenshots": [
+					{ "file": "rules", "caption": "Rule list with the action and active status chips." },
+					{ "file": "rules-form", "caption": "Rule form with capability, logic, priority and condition editors." }
+				]
+			},
+			"settings": {
+				"title": "Settings",
+				"purpose": "Settings control how much history the plugin keeps and whether precise call tracking is enabled. They apply to the whole site.",
+				"controls": [
+					"Enable precise call tracking: records which plugin or theme called a capability, which improves attribution accuracy.",
+					"Backtrace log retention (days): how long those call records are kept.",
+					"Snapshot retention (days): how long role snapshots used for comparison are kept.",
+					"Save changes: stores the values and confirms with a notification."
+				],
+				"steps": [
+					"Adjust the retention values, or switch call tracking off if you prefer a lighter load.",
+					"Press Save changes.",
+					"Reload the page to confirm the new values were stored."
+				],
+				"note": "Turning call tracking off can improve performance slightly, but it reduces the accuracy of source attribution.",
+				"screenshots": [
+					{ "file": "settings", "caption": "Settings form with the call tracking switch and retention fields." }
+				]
+			}
+		}
 	}
 }

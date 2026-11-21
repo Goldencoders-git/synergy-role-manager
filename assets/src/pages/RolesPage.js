@@ -26,6 +26,7 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import PageHeader from '../components/common/PageHeader';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/StateViews';
+import ResponsiveTable from '../components/common/ResponsiveTable';
 
 export default function RolesPage() {
 	const { t } = useTranslation();
@@ -118,6 +119,11 @@ export default function RolesPage() {
 				) : roles.length === 0 ? (
 					<EmptyState message={t('roles.empty')} />
 				) : (
+					<ResponsiveTable
+						minWidth={640}
+						label={t('roles.title')}
+						data-testid="roles-table-scroll"
+					>
 					<Table data-testid="roles-table">
 						<TableHead>
 							<TableRow>
@@ -164,6 +170,7 @@ export default function RolesPage() {
 							))}
 						</TableBody>
 					</Table>
+					</ResponsiveTable>
 				)}
 			</Paper>
 

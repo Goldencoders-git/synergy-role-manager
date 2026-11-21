@@ -24,6 +24,7 @@ import { useStoreActions, useStoreState } from 'easy-peasy';
 import { useSnackbar } from 'notistack';
 import PageHeader from '../components/common/PageHeader';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/StateViews';
+import ResponsiveTable from '../components/common/ResponsiveTable';
 
 function formatDate(dateStr) {
 	if (!dateStr) return '—';
@@ -81,6 +82,11 @@ export default function AuditPage() {
 				) : items.length === 0 ? (
 					<EmptyState message={t('audit.noEntries')} />
 				) : (
+					<ResponsiveTable
+						minWidth={880}
+						label={t('audit.title')}
+						data-testid="audit-table-scroll"
+					>
 					<Table size="small" data-testid="audit-table">
 						<TableHead>
 							<TableRow>
@@ -158,6 +164,7 @@ export default function AuditPage() {
 							))}
 						</TableBody>
 					</Table>
+					</ResponsiveTable>
 				)}
 			</Paper>
 

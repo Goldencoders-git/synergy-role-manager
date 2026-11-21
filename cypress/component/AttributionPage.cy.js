@@ -53,6 +53,19 @@ describe('<AttributionPage /> — storage states', () => {
 		cy.wait('@listResolved');
 		cy.get('[data-testid="attribution-resolved-table"]').should('be.visible');
 		cy.get('[data-testid="attribution-row-1"]').should('be.visible').and('contain', 'editor');
+
+		// The six-column table is rendered inside the shared scroll container:
+		// the columns keep their own width and the overflow is scrolled there
+		// (never by the page). Asserted at a narrow mount so the scroll port is
+		// genuinely smaller than the table.
+		cy.viewport(390, 844);
+		cy.get('[data-testid="attribution-resolved-scroll"]').should(($container) => {
+			const container = $container[0];
+			expect(window.getComputedStyle(container).overflowX).to.eq('auto');
+			expect(container.scrollWidth).to.be.greaterThan(container.clientWidth);
+		});
+		cy.get('[data-testid="attribution-resolved-scroll"] thead th').should('have.length', 6);
+		cy.get('[data-testid="attribution-resolved-scroll"] tbody td').should('have.length', 6);
 	});
 
 	it('renders the honest empty state when storage is healthy but has no rows', () => {

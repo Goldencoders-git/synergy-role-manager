@@ -169,6 +169,20 @@ their 76 + 8 assertions). Full-suite runtime 0.57 s.
   this task. Downloading a ~250 MB browser runtime and provisioning WordPress were explicitly out of
   scope, so these two layers are reported as unverified rather than as passing.
 
+**Update (2026-11-17, 1.1.14 User Guide QA):** the limitation above no longer applies. The Cypress
+binary in the machine's cache verifies, the local WordPress site is running, and both layers were
+executed with the already-installed Chrome (no browser or test infrastructure was added):
+
+| Command | Result |
+|---|---|
+| `npx cypress run --component --browser chrome` | **65 / 65 passing**, 10 specs, exit 0 |
+| `npm run test:e2e` | **49 / 49 passing**, 8 specs, exit 0 |
+| `npm run build` | **exit 0**, 3 pre-existing size warnings, 12 guide images emitted |
+| `npm run test:php` | **OK (507 tests, 3135 assertions)**, exit 0 |
+
+`cypress verify`'s Electron smoke test still hangs, which is why the runs select Chrome explicitly
+(`KNOWN-ISSUES.md` KI-11).
+
 ### D.2 Database evidence and its limits
 
 * Real-engine evidence is the Phase 3 capture set (MySQL 9.1.0 and MariaDB 11.5.2, disposable
@@ -278,7 +292,7 @@ queries.
 | Uninstall preserves user data | roles/capabilities untouched, `arm_owned_roles` preserved | `uninstall.php` + `UninstallContractTest` |
 | Security/permission checks | single shared `manage_options` gate on every route, ownership + protected-role layers, atomic validation | §B, `RestAuthorizationContractTest` |
 | **Full WordPress install/upgrade smoke test** | **NOT PERFORMED** — no disposable WordPress instance was provisioned (out of scope); install/upgrade verified at the contract + real-DDL level only | limitation |
-| **Cypress component/E2E** | **NOT RUN** — binary absent, prior install failed checksum, E2E needs a live site | §D.1 |
+| **Cypress component/E2E** | **Executed 2026-11-17** — 65/65 component and 49/49 E2E green (the earlier NOT RUN finding is kept in §D.1 for the record) | §D.1 update |
 
 ---
 

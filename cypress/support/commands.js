@@ -75,6 +75,25 @@ Cypress.Commands.add('loginAsAdmin', () => {
 });
 
 // ---------------------------------------------------------------------------
+// wpAdminLocale: switches the WordPress admin language of the test user.
+//
+// The plugin used to ship its own language switch; it no longer does, because
+// WordPress' admin language is the single source of truth for the panel's
+// language AND text direction. So the Persian/English matrix has to be driven
+// the way an administrator drives it - through WordPress.
+//
+// `''` means "site default", which on this install is Persian (fa_IR);
+// `en_US` is English. The Cypress task (cypress.config.js) writes the user
+// meta through update_user_meta(), the same field the profile screen writes.
+// The plugin page must be reloaded afterwards: ARM_CONFIG, the locale and the
+// direction are baked into the page on the server.
+// ---------------------------------------------------------------------------
+Cypress.Commands.add('wpAdminLocale', (locale) => {
+	// The test user matches cypress.config.js env.wpAdminUser.
+	cy.task('setWpUserLocale', { login: 'admin', locale }).should('eq', locale);
+});
+
+// ---------------------------------------------------------------------------
 // visitPluginPage: navigates directly to one of the plugin's React-rendered
 // admin tabs (Dashboard, Roles, Matrix, Attribution, Audit, Rules,
 // Settings), waiting for the #arm-root mount point to actually render

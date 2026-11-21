@@ -2,21 +2,21 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import faTranslations from './locales/fa/translation.json';
 import enTranslations from './locales/en/translation.json';
+import { resolveLanguage } from '../contexts/wpLocale';
 
-// Default language follows the locale WordPress passed us via ARM_CONFIG,
-// falling back to Persian (the product's primary language) when unset.
-const isCypress = typeof window !== 'undefined' && window.Cypress;
-
-const wpLocale = isCypress ? 'fa' : (window.ARM_CONFIG?.locale || 'fa_IR');
-
-const defaultLanguage = wpLocale.startsWith('en') ? 'en' : 'fa';
+// The initial language is the one WordPress resolved for this user
+// (ARM_CONFIG.locale, written by AdminMenu.php from get_user_locale()).
+// There is no plugin-side language preference to read: WordPress owns it.
+// Without a bootstrap (component tests) the product's primary language is
+// used, and App.js re-syncs to ARM_CONFIG on mount.
+const initialLanguage = resolveLanguage();
 
 i18n.use(initReactI18next).init({
 	resources: {
 		fa: { translation: faTranslations },
 		en: { translation: enTranslations },
 	},
-	lng: defaultLanguage,
+	lng: initialLanguage,
 	fallbackLng: 'fa',
 	interpolation: {
 		escapeValue: false,

@@ -28,6 +28,7 @@ import { useSnackbar } from 'notistack';
 import PageHeader from '../components/common/PageHeader';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/StateViews';
 import SourceChip from '../components/common/SourceChip';
+import ResponsiveTable from '../components/common/ResponsiveTable';
 
 function ConfidenceChip({ confidence }) {
 	const { t } = useTranslation();
@@ -257,6 +258,11 @@ export default function AttributionPage() {
 					) : items.length === 0 ? (
 						<EmptyState message={t('attribution.emptyResolved')} />
 					) : (
+						<ResponsiveTable
+							minWidth={900}
+							label={t('attribution.title')}
+							data-testid="attribution-resolved-scroll"
+						>
 						<Table size="small">
 							<TableHead>
 								<TableRow>
@@ -292,9 +298,9 @@ export default function AttributionPage() {
 											<ResolvedByLabel layer={row.resolved_by_layer} />
 										</TableCell>
 									</TableRow>
-								))}
-							</TableBody>
-						</Table>
+								))}						</TableBody>
+					</Table>
+						</ResponsiveTable>
 					)}
 				</Paper>
 			)}
@@ -322,6 +328,11 @@ export default function AttributionPage() {
 						) : baselineEntries.length === 0 ? (
 							<EmptyState message={t('attribution.emptyBaseline')} />
 						) : (
+							<ResponsiveTable
+								minWidth={900}
+								label={t('attribution.baselinePanel')}
+								data-testid="attribution-baseline-scroll"
+							>
 							<Table size="small">
 								<TableHead>
 									<TableRow>
@@ -385,6 +396,7 @@ export default function AttributionPage() {
 									))}
 								</TableBody>
 							</Table>
+							</ResponsiveTable>
 						)}
 					</Paper>
 				</Box>

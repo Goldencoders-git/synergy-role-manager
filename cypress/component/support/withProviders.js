@@ -3,6 +3,7 @@ import { ThemeProvider, CssBaseline } from '@mui/material';
 import { StoreProvider, createStore } from 'easy-peasy';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../assets/src/i18n';
+import LanguageContext from '../../../assets/src/contexts/LanguageContext';
 import { createAppTheme } from '../../../assets/src/theme/theme';
 import rolesModel from '../../../assets/src/store/rolesModel';
 import capabilitiesModel from '../../../assets/src/store/capabilitiesModel';
@@ -46,16 +47,26 @@ export function buildTestStore(initialState = {}) {
  * @param {'ltr'|'rtl'} [options.direction] - text direction for the theme,
  *   defaults to 'ltr'. Pass 'rtl' for tests specifically covering Persian/
  *   RTL layout behaviour.
+ * @param {'en'|'fa'} [options.language] - the WordPress admin language the
+ *   panel is running under, published through LanguageContext (it selects the
+ *   User Guide screenshot folder). Defaults to the language that goes with
+ *   `direction`.
  */
-export function withProviders(children, { store, direction = 'ltr' } = {}) {
+export function withProviders(children, { store, direction = 'ltr', language } = {}) {
 	const testStore = store || buildTestStore();
 	const theme = createAppTheme(direction);
+	const resolvedLanguage = language || (direction === 'rtl' ? 'fa' : 'en');
+	const languageContext = { language: resolvedLanguage, direction };
 
 	return (
 		<I18nextProvider i18n={i18n}>
 			<ThemeProvider theme={theme}>
 				<CssBaseline />
-				<StoreProvider store={testStore}>{children}</StoreProvider>
+				<StoreProvider store={testStore}>
+					<LanguageContext.Provider value={languageContext}>
+						{children}
+					</LanguageContext.Provider>
+				</StoreProvider>
 			</ThemeProvider>
 		</I18nextProvider>
 	);

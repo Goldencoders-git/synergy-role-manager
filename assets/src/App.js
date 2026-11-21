@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { StoreProvider } from 'easy-peasy';
 import { ThemeProvider, CssBaseline } from '@mui/material';
 import { CacheProvider } from '@emotion/react';
@@ -12,18 +12,30 @@ import store from './store';
 import { createAppTheme } from './theme/theme';
 import AppLayout from './components/layout/AppLayout';
 import LanguageContext from './contexts/LanguageContext';
+import { resolveWpLocale } from './contexts/wpLocale';
 
 export default function App() {
 	const { i18n } = useTranslation();
-	const [language, setLanguage] = useState(i18n.language);
+
+	// Language and direction describe the WordPress admin context this bundle
+	// was bootstrapped into (ARM_CONFIG.locale / ARM_CONFIG.isRtl). They are
+	// not React state: WordPress only changes them by reloading the admin
+	// page, and the plugin has no control that could change them at runtime.
+	const { language, direction } = useMemo(() => resolveWpLocale(), []);
 
 	useEffect(() => {
-		const dir = language === 'fa' ? 'rtl' : 'ltr';
-		document.documentElement.setAttribute('dir', dir);
 		i18n.changeLanguage(language);
-	}, [language]);
-
-	const direction = language === 'fa' ? 'rtl' : 'ltr';
+		// Scope the direction to the plugin's own boundary (#arm-root) instead
+		// of writing dir on <html>. WordPress rendered the whole admin page for
+		// its own locale, so flipping the document direction would flip the
+		// native admin menu and content margins while leaving WordPress' RTL
+		// stylesheet in place - placing the shell under the native menu.
+		const root = document.getElementById('arm-root');
+		if (root) {
+			root.setAttribute('dir', direction);
+			root.setAttribute('lang', language);
+		}
+	}, [language, direction, i18n]);
 
 	const theme = useMemo(() => createAppTheme(direction), [direction]);
 
@@ -37,7 +49,7 @@ export default function App() {
 	);
 
 	const languageContextValue = useMemo(
-		() => ({ language, setLanguage, direction }),
+		() => ({ language, direction }),
 		[language, direction]
 	);
 
