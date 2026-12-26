@@ -10,13 +10,19 @@ import matrixModel from '../../assets/src/store/matrixModel';
 function MatrixModelHarness() {
 	const grid = useStoreState((s) => s.grid);
 	const pendingChanges = useStoreState((s) => s.pendingChanges);
+	const saving = useStoreState((s) => s.saving);
 	const toggleCell = useStoreActions((a) => a.toggleCell);
 	const discardChanges = useStoreActions((a) => a.discardChanges);
+	const saveBulkChanges = useStoreActions((a) => a.saveBulkChanges);
 
 	return (
 		<div>
 			<pre data-testid="grid-json">{JSON.stringify(grid)}</pre>
 			<pre data-testid="pending-changes-json">{JSON.stringify(pendingChanges)}</pre>
+			<pre data-testid="saving-json">{String(saving)}</pre>
+			<button data-testid="save" onClick={() => saveBulkChanges()}>
+				save
+			</button>
 			<button data-testid="toggle-editor-edit_posts" onClick={() => toggleCell({ role: 'editor', capability: 'edit_posts' })}>
 				toggle
 			</button>
@@ -136,6 +142,121 @@ describe('matrixModel - discardChanges', () => {
 		cy.get('[data-testid="grid-json"]').invoke('text').then((json) => {
 			const grid = JSON.parse(json);
 			expect(grid.editor.edit_posts).to.eq(true);
+		});
+	});
+});
+
+describe('matrixModel - in-flight edits during bulk save (SRM-1115-016)', () => {
+	const API = '/wp-json/synergy-role-manager/v1';
+
+	function mountForSave(initialGrid) {
+		const store = createStore(matrixModel, {
+			initialState: { ...matrixModel, grid: initialGrid, roles: [], capabilities: [], attribution: {}, pendingChanges: {} },
+		});
+		cy.mount(
+			<StoreProvider store={store}>
+				<MatrixModelHarness />
+			</StoreProvider>
+		);
+	}
+
+	it('preserves a toggle made during a pending save (and ignores discard while saving), then overlays it after the refetch', () => {
+		let submittedChanges = null;
+
+		cy.intercept('POST', `${API}/matrix/bulk`, (req) => {
+			submittedChanges = req.body.changes;
+			// Hold the save long enough to toggle another cell while it is
+			// in flight.
+			req.reply({
+				statusCode: 200,
+				body: { applied: 1, skipped: 0, errors: [], skipped_items: [] },
+				delay: 2500,
+			});
+		});
+		cy.intercept('GET', `${API}/matrix`, {
+			statusCode: 200,
+			body: {
+				roles: [],
+				capabilities: [],
+				// Server truth after the save: only the submitted change (A)
+				// persisted; the toggle made during the save (B) is not there.
+				grid: { editor: { edit_posts: true }, empty_role: { some_cap: false } },
+				attribution: {},
+			},
+		}).as('matrixRefetch');
+
+		mountForSave({ editor: { edit_posts: false }, empty_role: { some_cap: false } });
+
+		cy.get('[data-testid="toggle-editor-edit_posts"]').click();
+		cy.get('[data-testid="save"]').click();
+
+		cy.get('[data-testid="saving-json"]').should('have.text', 'true');
+		cy.wrap(null).should(() => {
+			expect(submittedChanges).to.have.length(1);
+			expect(submittedChanges[0]).to.deep.include({ role: 'editor', capability: 'edit_posts', granted: true });
+		});
+
+		// Toggle B while A's save is still in flight, and try to discard.
+		cy.get('[data-testid="toggle-empty_role-some_cap"]').click();
+		cy.get('[data-testid="discard"]').click();
+
+		cy.get('[data-testid="pending-changes-json"]').invoke('text').then((json) => {
+			const changes = JSON.parse(json);
+			expect(Object.keys(changes).sort()).to.deep.eq(['editor|edit_posts', 'empty_role|some_cap']);
+		});
+
+		cy.wait('@matrixRefetch');
+		cy.get('[data-testid="saving-json"]').should('have.text', 'false');
+		// Only the submitted, still-matching entry (A) is cleared; B survives.
+		cy.get('[data-testid="pending-changes-json"]').invoke('text').then((json) => {
+			const changes = JSON.parse(json);
+			expect(Object.keys(changes)).to.deep.eq(['empty_role|some_cap']);
+			expect(changes['empty_role|some_cap'].granted).to.eq(true);
+		});
+		// Refetched grid was overlaid with pending B, so the user still sees it.
+		cy.get('[data-testid="grid-json"]').invoke('text').then((json) => {
+			const grid = JSON.parse(json);
+			expect(grid.empty_role.some_cap).to.eq(true);
+			expect(grid.editor.edit_posts).to.eq(true);
+		});
+	});
+
+	it('keeps a same-cell re-toggle made during the save pending instead of clearing it with the submitted snapshot', () => {
+		cy.intercept('POST', `${API}/matrix/bulk`, (req) => {
+			req.reply({
+				statusCode: 200,
+				body: { applied: 1, skipped: 0, errors: [], skipped_items: [] },
+				delay: 2500,
+			});
+		});
+		cy.intercept('GET', `${API}/matrix`, {
+			statusCode: 200,
+			body: {
+				roles: [],
+				capabilities: [],
+				grid: { editor: { edit_posts: true } },
+				attribution: {},
+			},
+		}).as('matrixRefetch');
+
+		mountForSave({ editor: { edit_posts: false } });
+
+		cy.get('[data-testid="toggle-editor-edit_posts"]').click();
+		cy.get('[data-testid="save"]').click();
+		cy.get('[data-testid="saving-json"]').should('have.text', 'true');
+
+		// Flip the same cell back while the save is in flight.
+		cy.get('[data-testid="toggle-editor-edit_posts"]').click();
+		cy.wait('@matrixRefetch');
+		cy.get('[data-testid="saving-json"]').should('have.text', 'false');
+
+		cy.get('[data-testid="pending-changes-json"]').invoke('text').then((json) => {
+			const changes = JSON.parse(json);
+			expect(changes['editor|edit_posts']).to.deep.eq({ role: 'editor', capability: 'edit_posts', granted: false });
+		});
+		cy.get('[data-testid="grid-json"]').invoke('text').then((json) => {
+			const grid = JSON.parse(json);
+			expect(grid.editor.edit_posts).to.eq(false);
 		});
 	});
 });

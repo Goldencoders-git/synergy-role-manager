@@ -15,19 +15,61 @@ import {
 	DialogContentText,
 } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
+import { faIR, enUS } from '@mui/x-data-grid/locales';
 import { Save, Undo } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import { useSnackbar } from 'notistack';
 import PageHeader from '../components/common/PageHeader';
+import { useLanguage } from '../contexts/LanguageContext';
 // WP-6B (UI-001): a failed matrix fetch must be renderable as an ErrorState
 // instead of a silent all-empty grid.
 import { LoadingState, ErrorState } from '../components/common/StateViews';
 import SourceChip from '../components/common/SourceChip';
 
+// The bundled MUI fa_IR pack leaves a few strings untranslated (pagination
+// range and aria labels, column menu, header filter clear). DataGrid merges
+// localeText over the English defaults key by key, so any omitted Persian key
+// would still render in English. Supply the missing built-in strings here so
+// the Persian grid has no English chrome (F-15).
+const PERSIAN_GRID_EXTRA_TEXT = {
+	noColumnsOverlayLabel: 'بدون ستون',
+	noColumnsOverlayManageColumns: 'مدیریت ستون‌ها',
+	headerFilterClear: 'پاک کردن فیلتر',
+	columnMenuAriaLabel: (columnName) => `منوی ستون ${columnName}`,
+	paginationDisplayedRows: ({ from, to, count, estimated }) => {
+		if (!estimated) {
+			return `${from}–${to} از ${count !== -1 ? count : `بیش از ${to}`}`;
+		}
+		const estimatedLabel = estimated > to ? `حدود ${estimated}` : `بیش از ${to}`;
+		return `${from}–${to} از ${count !== -1 ? count : estimatedLabel}`;
+	},
+	paginationItemAriaLabel: (type) => {
+		if (type === 'first') {
+			return 'صفحهٔ اول';
+		}
+		if (type === 'last') {
+			return 'صفحهٔ آخر';
+		}
+		if (type === 'next') {
+			return 'صفحهٔ بعدی';
+		}
+		return 'صفحهٔ قبلی';
+	},
+	aggregationFunctionLabelNone: 'هیچ',
+};
+
+const PERSIAN_GRID_LOCALE_TEXT = {
+	...faIR.components.MuiDataGrid.defaultProps.localeText,
+	...PERSIAN_GRID_EXTRA_TEXT,
+};
+
+const ENGLISH_GRID_LOCALE_TEXT = enUS.components.MuiDataGrid.defaultProps.localeText;
+
 export default function MatrixPage() {
 	const { t } = useTranslation();
 	const { enqueueSnackbar } = useSnackbar();
+	const { language } = useLanguage();
 
 	const { roles, capabilities, grid, attribution, loading, saving, pendingChanges, error } = useStoreState(
 		(s) => s.matrix
@@ -232,7 +274,11 @@ export default function MatrixPage() {
 							<Button
 								variant="outlined"
 								startIcon={<Undo />}
+								disabled={saving}
 								onClick={() => {
+									if (saving) {
+										return;
+									}
 									discardChanges();
 									fetchMatrix();
 								}}
@@ -288,6 +334,7 @@ export default function MatrixPage() {
 					density="compact"
 					disableRowSelectionOnClick
 					rowHeight={44}
+					localeText={language === 'fa' ? PERSIAN_GRID_LOCALE_TEXT : ENGLISH_GRID_LOCALE_TEXT}
 					initialState={{
 						pagination: { paginationModel: { pageSize: 25 } },
 					}}

@@ -396,4 +396,106 @@ class AttributionEvidenceTest extends TestCase {
 		$this->assertSame( 'unknown', $by['cap|manage_woocommerce|shop_manager']['source_type'] );
 		$this->assertSame( 'unknown', $by['cap|read|shop_manager']['source_type'], 'The same cap attributed per (cap, role) pair with sufficient evidence only.' );
 	}
+
+	private function capture_error_log( callable $callback ): string {
+		$log_file = tempnam( sys_get_temp_dir(), 'armlog' );
+		$prev_log = (string) ini_get( 'error_log' );
+		ini_set( 'error_log', $log_file );
+		try {
+			$callback();
+		} finally {
+			ini_set( 'error_log', $prev_log );
+			$log = (string) file_get_contents( $log_file );
+			unlink( $log_file );
+		}
+		return $log;
+	}
+
+	/**
+	 * SRM-1115-020: a failed attribution UPDATE in upsert_attribution() is
+	 * logged and reported; the stored row is not claimed as updated.
+	 */
+	public function test_failed_upsert_update_is_surfaced_and_row_unchanged(): void {
+		$GLOBALS['arm_test_attribution_db'] = array(
+			array(
+				'id'                     => 91,
+				'item_type'              => 'role',
+				'item_key'               => 'arm_fail_role',
+				'role_key'               => null,
+				'item_hash'              => Database::item_hash( 'role', 'arm_fail_role', null ),
+				'source_type'            => 'unknown',
+				'source_name'            => 'unknown',
+				'confidence'             => 'low',
+				'resolved_by_layer'      => 'layer3_baseline',
+				'is_manually_overridden' => 0,
+			),
+		);
+		$GLOBALS['arm_test_wpdb_fail_next_attribution_update'] = true;
+
+		$log = $this->capture_error_log( static function (): void {
+			AttributionResolver::record_arm_created_role( 'arm_fail_role' );
+		} );
+
+		$this->assertStringContainsString( 'source_attribution: UPDATE failed for item_type=role item_key=arm_fail_role', $log );
+		$row = $GLOBALS['arm_test_attribution_db'][0];
+		$this->assertSame( 'unknown', $row['source_type'], 'The failed update leaves the stored row unchanged.' );
+		$this->assertSame( 'low', $row['confidence'] );
+		$this->assertSame( 'layer3_baseline', $row['resolved_by_layer'] );
+	}
+
+	/**
+	 * SRM-1115-020: a failed Layer-3 re-classification UPDATE must not be
+	 * logged as corrected; the row keeps its previous claim and the failure
+	 * is diagnosable.
+	 */
+	public function test_failed_layer3_reclassification_update_is_surfaced(): void {
+		test_set_wp_role( 'shop_manager', array( 'read' => true ) );
+		$GLOBALS['arm_test_baseline_db'] = array(
+			array( 'id' => 1, 'item_type' => 'role', 'item_key' => 'shop_manager', 'role_key' => null, 'is_core' => 1 ),
+			array( 'id' => 2, 'item_type' => 'capability', 'item_key' => 'read', 'role_key' => 'shop_manager', 'is_core' => 1 ),
+		);
+		$GLOBALS['arm_test_attribution_db'] = array(
+			array(
+				'id'                     => 92,
+				'item_type'              => 'role',
+				'item_key'               => 'shop_manager',
+				'role_key'               => null,
+				'item_hash'              => Database::item_hash( 'role', 'shop_manager', null ),
+				'source_type'            => 'core',
+				'source_name'            => 'core',
+				'confidence'             => 'medium',
+				'resolved_by_layer'      => 'layer3_baseline',
+				'is_manually_overridden' => 0,
+			),
+			array(
+				'id'                     => 93,
+				'item_type'              => 'capability',
+				'item_key'               => 'read',
+				'role_key'               => 'shop_manager',
+				'item_hash'              => Database::item_hash( 'capability', 'read', 'shop_manager' ),
+				'source_type'            => 'core',
+				'source_name'            => 'core',
+				'confidence'             => 'medium',
+				'resolved_by_layer'      => 'layer3_baseline',
+				'is_manually_overridden' => 0,
+			),
+		);
+		$GLOBALS['arm_test_wpdb_fail_next_attribution_update'] = true;
+
+		$log = $this->capture_error_log( static function (): void {
+			AttributionResolver::reconcile_all();
+		} );
+
+		$this->assertStringContainsString( 'layer-3 re-classification UPDATE failed for row role|shop_manager|', $log );
+		$this->assertStringNotContainsString( 'row role|shop_manager| re-classified', $log );
+		$role_row = null;
+		foreach ( $GLOBALS['arm_test_attribution_db'] as $row ) {
+			if ( 'role' === $row['item_type'] && 'shop_manager' === $row['item_key'] ) {
+				$role_row = $row;
+			}
+		}
+		$this->assertNotNull( $role_row );
+		$this->assertSame( 'core', $role_row['source_type'], 'The failed correction leaves the previous value.' );
+		$this->assertSame( 'medium', $role_row['confidence'] );
+	}
 }

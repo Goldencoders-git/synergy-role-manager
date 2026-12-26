@@ -115,6 +115,58 @@ class BacktraceAttributionTest extends TestCase {
 		$this->assertCount( 0, $this->attribution_rows(), 'Unrecognized provenance must not be stored as Layer-2 evidence.' );
 	}
 
+	/**
+	 * SRM-1115-020: evidence is recorded only after the roles option write
+	 * actually persisted. A failed update_option must produce neither a
+	 * backtrace row nor attribution; the successful retry records it.
+	 */
+	public function test_failed_roles_option_write_records_no_evidence(): void {
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			$this->markTestSkipped( 'Layer-2 tracking is license-gated (inactive in this suite).' );
+		}
+
+		$old = array(
+			'subscriber' => array( 'name' => 'Subscriber', 'capabilities' => array( 'read' => true ) ),
+		);
+		$new = $old;
+		$new['subscriber']['capabilities']['edit_posts'] = true;
+
+		$GLOBALS['arm_test_options']['wp_user_roles'] = $old;
+		$GLOBALS['arm_test_inserts']                  = array();
+		BacktraceTracker::init();
+
+		$GLOBALS['arm_test_update_option_fail_next'] = true;
+		$this->assertFalse( update_option( 'wp_user_roles', $new ), 'The modeled write fails.' );
+		$this->assertSame( $old, $GLOBALS['arm_test_options']['wp_user_roles'], 'The option was not persisted.' );
+		$this->assertCount( 0, $this->backtrace_inserts(), 'A failed write must not record backtrace evidence.' );
+		$this->assertCount( 0, $this->attribution_rows(), 'A failed write must not record attribution.' );
+
+		$this->assertTrue( update_option( 'wp_user_roles', $new ), 'The retry persists.' );
+		$inserts = $this->backtrace_inserts();
+		$this->assertCount( 1, $inserts, 'The persisted write records exactly one observed mutation.' );
+		$this->assertSame( 'add_cap', $inserts[0]['data']['action_type'] );
+		$this->assertSame( 'edit_posts', $inserts[0]['data']['capability_key'] );
+	}
+
+	/** SRM-1115-020: first-time add_option persistence is observed too. */
+	public function test_add_roles_option_write_records_evidence(): void {
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			$this->markTestSkipped( 'Layer-2 tracking is license-gated (inactive in this suite).' );
+		}
+
+		$GLOBALS['arm_test_options'] = array();
+		$GLOBALS['arm_test_inserts'] = array();
+		BacktraceTracker::init();
+
+		$this->assertTrue(
+			add_option( 'wp_user_roles', array( 'shop' => array( 'name' => 'Shop', 'capabilities' => array( 'read' => true ) ) ) )
+		);
+		$inserts = $this->backtrace_inserts();
+		$actions = array_map( static function ( $entry ) { return $entry['data']['action_type']; }, $inserts );
+		$this->assertContains( 'add_role', $actions );
+		$this->assertContains( 'add_cap', $actions );
+	}
+
 	/** Removals never create attribution (unchanged), but the log row exists. */
 	public function test_removal_is_logged_without_attribution(): void {
 		$this->record_mutation( 'remove_role', 'temp_role', null, WP_PLUGIN_DIR . '/teamworks/boot.php', 'plugin:teamworks' );

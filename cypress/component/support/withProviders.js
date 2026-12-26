@@ -12,6 +12,7 @@ import attributionModel from '../../../assets/src/store/attributionModel';
 import auditModel from '../../../assets/src/store/auditModel';
 import rulesModel from '../../../assets/src/store/rulesModel';
 import settingsModel from '../../../assets/src/store/settingsModel';
+import lifecycleModel from '../../../assets/src/store/lifecycleModel';
 
 /**
  * Builds a fresh easy-peasy store for a single test, optionally seeded with
@@ -28,6 +29,7 @@ export function buildTestStore(initialState = {}) {
 		audit: auditModel,
 		rules: rulesModel,
 		settings: settingsModel,
+		lifecycle: lifecycleModel,
 	};
 
 	return createStore(storeModel, { initialState });

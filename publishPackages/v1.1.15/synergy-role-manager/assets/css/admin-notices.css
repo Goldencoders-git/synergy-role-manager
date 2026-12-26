@@ -1,0 +1,64 @@
+/**
+ * WordPress administration notices on this plugin's own screen.
+ *
+ * THE CAUSE THIS FIXES
+ * --------------------
+ * The plugin's navigation is a viewport-fixed sidebar, 250px wide, that starts
+ * under the WordPress admin bar. WordPress prints its notices (and this
+ * plugin's license notice) at the top of #wpbody-content, ABOVE the React
+ * application. The sidebar therefore painted over the inline-start part of
+ * every notice, hiding text, icons and the dismiss button.
+ *
+ * THE FIX
+ * -------
+ * Keep the notices in the WordPress admin column and reserve the sidebar's
+ * width for them. `margin-inline-start` is logical, so it resolves to the left
+ * in an LTR admin and to the right in an RTL admin - the same side the sidebar
+ * is docked on, without a second rule. The extra 20px matches #wpbody-content's
+ * own gutter so the notice aligns with the page content.
+ *
+ * The band is only reserved on this plugin's screen (body class), at widths
+ * where the permanent sidebar exists. Narrow screens hide the sidebar, so the
+ * notices keep their normal full width there. Nothing outside the plugin's
+ * screen is touched.
+ */
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice,
+body.toplevel_page_synergy-role-manager #wpbody-content > .updated,
+body.toplevel_page_synergy-role-manager #wpbody-content > .error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .update-nag,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-warning,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-success,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-info {
+	box-sizing: border-box;
+	margin-inline-start: 270px;
+	margin-inline-end: 20px;
+	/* Above the fixed sidebar (z-index/appBar - 1 = 1099): even in a browser
+	   state this stylesheet did not anticipate, a notice is never covered. */
+	position: relative;
+	z-index: 1100;
+}
+
+/* WordPress sometimes prints a settings error / notice inside .wrap. */
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .notice,
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .updated,
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .error {
+	box-sizing: border-box;
+	margin-inline-start: 270px;
+	margin-inline-end: 20px;
+	position: relative;
+	z-index: 1100;
+}
+
+/* The permanent sidebar only exists from WordPress' medium breakpoint up. */
+@media screen and (max-width: 899.98px) {
+	body.toplevel_page_synergy-role-manager #wpbody-content > .notice,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .updated,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .error,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .update-nag,
+	body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .notice {
+		margin-inline-start: 10px;
+		margin-inline-end: 10px;
+	}
+}

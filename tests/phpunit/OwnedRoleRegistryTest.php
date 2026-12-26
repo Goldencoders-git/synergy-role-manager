@@ -127,6 +127,23 @@ class OwnedRoleRegistryTest extends TestCase {
 		$this->assertFalse( OwnedRoleRegistry::was_owned( 'arm_broken' ) );
 	}
 
+	/**
+	 * SRM-1115-020: registry write failures are reported (false return)
+	 * and never silently change the live lease state.
+	 */
+	public function test_failed_registry_and_release_writes_are_reported(): void {
+		$GLOBALS['arm_test_update_option_fail_next'] = true;
+		$this->assertFalse( OwnedRoleRegistry::register( 'arm_fail', 'Fail Role' ) );
+		$this->assertFalse( OwnedRoleRegistry::owns( 'arm_fail' ) );
+
+		$this->assertTrue( OwnedRoleRegistry::register( 'arm_fail', 'Fail Role' ) );
+		$this->assertTrue( OwnedRoleRegistry::owns( 'arm_fail' ) );
+
+		$GLOBALS['arm_test_update_option_fail_next'] = true;
+		$this->assertFalse( OwnedRoleRegistry::unregister( 'arm_fail' ) );
+		$this->assertTrue( OwnedRoleRegistry::owns( 'arm_fail' ), 'A failed release keeps the persisted live lease.' );
+	}
+
 	/** Malformed released entries fail closed too. */
 	public function test_malformed_released_entry_fails_closed(): void {
 		$GLOBALS['arm_test_options'][ OwnedRoleRegistry::OPTION ] = array(

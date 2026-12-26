@@ -113,7 +113,7 @@ describe('Rule Builder', () => {
 
 		cy.get('[data-testid="rules-table"]')
 			.contains(testRuleName)
-			.parents('tr')
+			.closest('[data-testid^="rule-row-"]')
 			.within(() => {
 				cy.get('[data-testid^="edit-rule-button-"]').click();
 			});
@@ -147,7 +147,7 @@ describe('Rule Builder', () => {
 
 		cy.get('[data-testid="rules-table"]')
 			.contains(testRuleName)
-			.parents('tr')
+			.closest('[data-testid^="rule-row-"]')
 			.within(() => {
 				cy.get('[data-testid^="delete-rule-button-"]').click();
 			});
@@ -171,13 +171,17 @@ describe('Rule Builder', () => {
 
 		cy.get('[data-testid="rules-table"]')
 			.contains(testRuleName)
-			.parents('tr')
+			.closest('[data-testid^="rule-row-"]')
 			.within(() => {
 				cy.get('[data-testid^="edit-rule-button-"]').click();
 			});
 
 		cy.get('[data-testid="rule-is-active-switch"]').uncheck({ force: true });
 		cy.get('[data-testid="submit-rule-form"]').click();
+
+		// Wait for the save to finish: the dialog only closes after the PUT
+		// returns, and this site answers in ~15 s.
+		cy.get('[data-testid="rule-form-dialog"]').should('not.exist');
 
 		// Verify against the actual backend state rather than the chip's
 		// translated label text, which would break depending on locale.

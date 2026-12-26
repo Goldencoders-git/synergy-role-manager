@@ -25,6 +25,9 @@ class RestServer {
 		AuditController::register_routes( self::NAMESPACE_V1 );
 		RulesController::register_routes( self::NAMESPACE_V1 );
 		SettingsController::register_routes( self::NAMESPACE_V1 );
+		LifecycleController::register_routes( self::NAMESPACE_V1 );
+		InspectorController::register_routes( self::NAMESPACE_V1 );
+		SimulatorController::register_routes( self::NAMESPACE_V1 );
 	}
 
 	/**

@@ -13,6 +13,7 @@ namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Audit\AuditLogger;
 use SynergyRoleManager\Audit\RollbackService;
+use SynergyRoleManager\Licensing\LicenseManager;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_Error;
@@ -56,6 +57,14 @@ class AuditController {
 	}
 
 	public static function list_entries( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$page     = max( 1, (int) $request->get_param( 'page' ) ?: 1 );
 		$per_page = min( 100, max( 1, (int) $request->get_param( 'per_page' ) ?: 20 ) );
 
@@ -115,6 +124,14 @@ class AuditController {
 	}
 
 	public static function get_entry( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$id    = (int) $request->get_param( 'id' );
 		$found = AuditLogger::get_entry_status( $id );
 
@@ -151,6 +168,8 @@ class AuditController {
 	 */
 	private static function rollback_status( string $failure ): int {
 		switch ( $failure ) {
+			case 'license':
+				return 403;
 			case 'storage':
 				return 503;
 			case 'not_found':
@@ -165,6 +184,14 @@ class AuditController {
 	}
 
 	public static function rollback( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$id     = (int) $request->get_param( 'id' );
 		$result = RollbackService::rollback( $id );
 

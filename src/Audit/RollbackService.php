@@ -29,6 +29,17 @@ class RollbackService {
 	 * @return array{success: bool, message: string, partial?: bool, skipped?: string[]}
 	 */
 	public static function rollback( int $audit_id ): array {
+		// LICENSE GATE: rollback is a License-Protected Feature. A direct PHP
+		// invocation must be refused exactly like a REST one; the failure kind
+		// maps to HTTP 403 in Rest\AuditController::rollback_status().
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			return array(
+				'success' => false,
+				'failure' => 'license',
+				'message' => __( 'Rolling back changes requires an active RTL license.', 'synergy-role-manager' ),
+			);
+		}
+
 		// DATA-010: a storage failure is NOT the same as a missing record,
 		// and neither may be reported as a fabricated rollback. The
 		// three-state read keeps "not found" (retryable, nothing happened)
@@ -305,7 +316,12 @@ class RollbackService {
 				// history written by RolesController::delete_role). A
 				// historical delete of somebody else's role cannot be undone
 				// into a fresh ARM-owned role.
-				if ( ! OwnedRoleRegistry::was_owned( $object_key ) ) {
+				// SRM-1115-013: an ARM-owned live role is also accepted here so
+				// a retry after a failed audit marking can complete
+				// idempotently (the released record is consumed when the
+				// first attempt re-registers ownership). A role that is
+				// neither released nor currently ARM-owned remains forbidden.
+				if ( ! OwnedRoleRegistry::was_owned( $object_key ) && ! OwnedRoleRegistry::owns( $object_key ) ) {
 					return array(
 						'success' => false,
 						'failure' => 'forbidden',
@@ -319,19 +335,6 @@ class RollbackService {
 					return array(
 						'success' => false,
 						'message' => __( 'داده بازگردانی نامعتبر است.', 'synergy-role-manager' ),
-					);
-				}
-				if ( get_role( $object_key ) ) {
-					// DATA-003: a role with this key already exists. It is NOT the
-					// role this rollback deleted - it may have been recreated by
-					// another actor. Restoring "over" it would mean a destructive
-					// overwrite of a role ARM did not create in this operation,
-					// so fail without touching it and without claiming ownership
-					// of it. The released history stays intact (retryable).
-					return array(
-						'success' => false,
-						'failure' => 'conflict',
-						'message' => __( 'بازگردانی حذف نقش ناموفق بود؛ نقشی با همین شناسه هم‌اکنون موجود است و برای جلوگیری از بازنویسی نقش دیگران، دست‌نخورده باقی ماند.', 'synergy-role-manager' ),
 					);
 				}
 				$display_name = $before_state['display_name'] ?? $object_key;
@@ -350,6 +353,33 @@ class RollbackService {
 				// capability it never had.
 				foreach ( $capabilities as $cap_key => $cap_granted ) {
 					$capabilities[ $cap_key ] = self::normalize_capability_grant( $cap_granted );
+				}
+				if ( get_role( $object_key ) ) {
+					// SRM-1115-013 (SRM-1115-020 audit-marking failure retry):
+					// an earlier rollback may have recreated this exact role
+					// and only failed to MARK the audit entry. When ARM owns
+					// the live role (proof THIS plugin created it) and its
+					// name/capability map already equal the recorded restore
+					// target, the goal state holds: complete idempotently
+					// instead of re-writing or reporting conflict. Any other
+					// existing role is left untouched (fail closed).
+					if ( OwnedRoleRegistry::owns( $object_key )
+						&& self::role_matches_restore_target( $object_key, (string) $display_name, $capabilities ) ) {
+						OwnedRoleRegistry::establish_generation( $object_key );
+						return array( 'success' => true, 'message' => '' );
+					}
+
+					// DATA-003: a role with this key already exists. It is NOT the
+					// role this rollback deleted - it may have been recreated by
+					// another actor. Restoring "over" it would mean a destructive
+					// overwrite of a role ARM did not create in this operation,
+					// so fail without touching it and without claiming ownership
+					// of it. The released history stays intact (retryable).
+					return array(
+						'success' => false,
+						'failure' => 'conflict',
+						'message' => __( 'بازگردانی حذف نقش ناموفق بود؛ نقشی با همین شناسه هم‌اکنون موجود است و برای جلوگیری از بازنویسی نقش دیگران، دست‌نخورده باقی ماند.', 'synergy-role-manager' ),
+					);
 				}
 				$created = add_role( $object_key, $display_name, $capabilities );
 
@@ -418,16 +448,21 @@ class RollbackService {
 				if ( ! $role ) {
 					return array( 'success' => false, 'message' => __( 'نقش مورد نظر یافت نشد.', 'synergy-role-manager' ) );
 				}
+				$failed_caps = array();
 				foreach ( $before_state['capabilities'] as $cap_key => $previous ) {
-					if ( null === $previous ) {
-						// Cap did not exist on the role before the change: remove it.
-						$role->remove_cap( (string) $cap_key );
-					} else {
-							// DATA-016: never trust string truthiness on restored data
-						// ("false"/"no" are non-empty strings and would GRANT a
-						// capability that was denied before the change).
-						$role->add_cap( (string) $cap_key, self::normalize_capability_grant( $previous ) );
+					$cap_key  = (string) $cap_key;
+					$expected = null === $previous ? null : self::normalize_capability_grant( $previous );
+					if ( ! self::restore_role_cap_verified( (string) $object_key, $cap_key, $expected ) ) {
+						$failed_caps[] = $cap_key;
 					}
+				}
+				if ( ! empty( $failed_caps ) ) {
+					return array(
+						'success' => false,
+						'failure' => 'storage',
+						'failed'  => $failed_caps,
+						'message' => __( 'بازگردانی تغییرات قابلیت‌های نقش تأیید نشد؛ وضعیت فعلی با حالت ثبت‌شده یکسان نیست.', 'synergy-role-manager' ),
+					);
 				}
 				return array( 'success' => true, 'message' => '' );
 
@@ -464,12 +499,19 @@ class RollbackService {
 					);
 				}
 				if ( $roles->role_names[ $object_key ] !== $before_state['display_name'] ) {
+					$current_name = (string) ( $roles->role_names[ $object_key ] ?? ( $roles->roles[ $object_key ]['name'] ?? '' ) );
 					$roles->roles[ $object_key ]['name'] = $before_state['display_name'];
 					$roles->role_names[ $object_key ]    = $before_state['display_name'];
-					if ( ! update_option( $roles->role_key, $roles->roles ) ) {
-						// DATA-003: the display name lives in the roles
-						// option - a failed write means the restoration did
-						// not happen.
+					$written = update_option( $roles->role_key, $roles->roles );
+					$stored  = false === $written ? null : get_option( $roles->role_key );
+					$stored_name = is_array( $stored ) && isset( $stored[ $object_key ]['name'] )
+						? (string) $stored[ $object_key ]['name']
+						: null;
+					if ( false === $written || $stored_name !== (string) $before_state['display_name'] ) {
+						// Revert the local role object; the restoration did not
+						// persist and must not be reported as complete.
+						$roles->roles[ $object_key ]['name'] = $current_name;
+						$roles->role_names[ $object_key ]    = $current_name;
 						return array(
 							'success' => false,
 							'failure' => 'storage',
@@ -523,7 +565,9 @@ class RollbackService {
 				);
 			}
 
-			$role = get_role( $before_state['role'] );
+			$role_key = (string) $before_state['role'];
+			$cap_key  = (string) $before_state['cap'];
+			$role     = get_role( $role_key );
 			if ( ! $role ) {
 				return array( 'success' => false, 'message' => __( 'نقش مورد نظر یافت نشد.', 'synergy-role-manager' ) );
 			}
@@ -536,10 +580,16 @@ class RollbackService {
 				return array( 'success' => false, 'message' => __( 'داده بازگردانی نامعتبر است.', 'synergy-role-manager' ) );
 			}
 
-			if ( null === $before_state['had_cap'] ) {
-				$role->remove_cap( $before_state['cap'] );
-			} else {
-				$role->add_cap( $before_state['cap'], self::normalize_capability_grant( $before_state['had_cap'] ) );
+			$expected = null === $before_state['had_cap']
+				? null
+				: self::normalize_capability_grant( $before_state['had_cap'] );
+
+			if ( ! self::restore_role_cap_verified( $role_key, $cap_key, $expected ) ) {
+				return array(
+					'success' => false,
+					'failure' => 'storage',
+					'message' => __( 'بازگردانی قابلیت نقش در پایگاه‌داده تأیید نشد؛ وضعیت فعلی با حالت ثبت‌شده یکسان نیست.', 'synergy-role-manager' ),
+				);
 			}
 
 			return array( 'success' => true, 'message' => '' );
@@ -573,8 +623,10 @@ class RollbackService {
 		}
 
 		$skipped = array();
+		$failed  = array();
 		foreach ( $before_state as $role_key => $caps ) {
-			$role = get_role( $role_key );
+			$role_key = (string) $role_key;
+			$role     = get_role( $role_key );
 			if ( ! $role || ! is_array( $caps ) ) {
 				// DATA-003: record the skip - never silently pretend an
 				// unrestorable role was restored.
@@ -582,13 +634,16 @@ class RollbackService {
 				continue;
 			}
 			foreach ( $caps as $cap_key => $granted ) {
-				if ( null === $granted ) {
-					$role->remove_cap( $cap_key );
-				} else {
-					// DATA-016: same strict normalization as the other restore
-					// branches - a stored "0"/"false" string is a REVOKE, never a
-					// grant, and an unreadable value fails closed (no grant).
-					$role->add_cap( $cap_key, self::normalize_capability_grant( $granted ) );
+				$cap_key = (string) $cap_key;
+				// DATA-016: same strict normalization as the other restore
+				// branches - a stored "0"/"false" string is a REVOKE, never a
+				// grant, and an unreadable value fails closed (no grant).
+				$expected = null === $granted ? null : self::normalize_capability_grant( $granted );
+				if ( ! self::restore_role_cap_verified( $role_key, $cap_key, $expected ) ) {
+					$failed[] = $role_key . ':' . $cap_key;
+					if ( ! in_array( $role_key, $skipped, true ) ) {
+						$skipped[] = $role_key;
+					}
 				}
 			}
 		}
@@ -598,7 +653,7 @@ class RollbackService {
 		// are named in the response so the operator sees exactly what
 		// did not restore.
 		if ( ! empty( $skipped ) ) {
-			return array(
+			$failure = array(
 				'success' => false,
 				'partial' => true,
 				'skipped' => $skipped,
@@ -608,9 +663,115 @@ class RollbackService {
 					implode( ', ', $skipped )
 				),
 			);
+			if ( ! empty( $failed ) ) {
+				$failure['failure'] = 'storage';
+				$failure['failed']  = $failed;
+			}
+			return $failure;
 		}
 
 		return array( 'success' => true, 'message' => '' );
+	}
+
+	/**
+	 * SRM-1115-013: whether a role's capability currently matches an expected
+	 * state (null = capability must be ABSENT). Read-back verification.
+	 *
+	 * @param string    $role_key Role key.
+	 * @param string    $cap_key  Capability key.
+	 * @param bool|null $expected Expected grant; null = absent.
+	 * @return bool
+	 */
+	private static function role_cap_matches( string $role_key, string $cap_key, ?bool $expected ): bool {
+		$role = get_role( $role_key );
+		if ( ! $role || ! is_array( $role->capabilities ) ) {
+			return false;
+		}
+
+		$exists = array_key_exists( $cap_key, $role->capabilities );
+		if ( null === $expected ) {
+			return ! $exists;
+		}
+
+		return $exists && (bool) $role->capabilities[ $cap_key ] === $expected;
+	}
+
+	/**
+	 * Restores one role capability and verifies it by read-back.
+	 *
+	 * Idempotent: when the live value already matches the target state, no
+	 * write is performed (safe retries after a failed audit-marking step).
+	 *
+	 * @param string    $role_key Role key.
+	 * @param string    $cap_key  Capability key.
+	 * @param bool|null $expected Target grant; null = capability absent.
+	 * @return bool True when read-back matches the target.
+	 */
+	private static function restore_role_cap_verified( string $role_key, string $cap_key, ?bool $expected ): bool {
+		if ( self::role_cap_matches( $role_key, $cap_key, $expected ) ) {
+			return true;
+		}
+
+		$role = get_role( $role_key );
+		if ( ! $role ) {
+			return false;
+		}
+
+		if ( null === $expected ) {
+			$role->remove_cap( $cap_key );
+		} else {
+			$role->add_cap( $cap_key, $expected );
+		}
+
+		return self::role_cap_matches( $role_key, $cap_key, $expected );
+	}
+
+	/**
+	 * Compares a live capability map to an expected normalized map.
+	 *
+	 * @param array $live     Live capability map.
+	 * @param array $expected Expected capability map (cap => bool).
+	 * @return bool
+	 */
+	private static function capability_maps_equal( array $live, array $expected ): bool {
+		$live_norm = array();
+		foreach ( $live as $cap_key => $granted ) {
+			$live_norm[ (string) $cap_key ] = (bool) $granted;
+		}
+		$expected_norm = array();
+		foreach ( $expected as $cap_key => $granted ) {
+			$expected_norm[ (string) $cap_key ] = (bool) $granted;
+		}
+
+		if ( count( $live_norm ) !== count( $expected_norm ) ) {
+			return false;
+		}
+		foreach ( $expected_norm as $cap_key => $granted ) {
+			if ( ! array_key_exists( $cap_key, $live_norm ) || $live_norm[ $cap_key ] !== $granted ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a live role already equals a recorded delete-role restore
+	 * target (name + capabilities).
+	 *
+	 * @param string $role_key     Role key.
+	 * @param string $display_name Target display name.
+	 * @param array  $capabilities Target capabilities (normalized booleans).
+	 * @return bool
+	 */
+	private static function role_matches_restore_target( string $role_key, string $display_name, array $capabilities ): bool {
+		$role = get_role( $role_key );
+		if ( ! $role || ! is_array( $role->capabilities ) ) {
+			return false;
+		}
+		if ( (string) $role->name !== $display_name ) {
+			return false;
+		}
+		return self::capability_maps_equal( $role->capabilities, $capabilities );
 	}
 
 	/**

@@ -475,9 +475,55 @@ export default function useWpAdminChrome(direction) {
 			doc.documentElement,
 		].filter(Boolean);
 
+		// Sync the viewport-fixed sidebar's inset without waiting for a paint:
+		// a modal's scroll lock changes the fixed containing block width in a
+		// layout effect, without firing a window resize. Publishing the inset
+		// here (ResizeObserver callbacks run after layout, before paint) keeps
+		// the sidebar on the same edge in that frame instead of painting once
+		// with the stale offset. The deferred pass below still publishes every
+		// other measured value and settles WordPress' own late layout changes.
+		const syncDrawerInset = () => {
+			const root = doc.getElementById('arm-root');
+			if (!root) {
+				return;
+			}
+			const value = `${measureDrawerInset(doc, window, direction)}px`;
+			if (root.style.getPropertyValue(DRAWER_INSET_VAR) !== value) {
+				root.style.setProperty(DRAWER_INSET_VAR, value);
+			}
+		};
+
 		if (typeof ResizeObserver === 'function') {
-			observer = new ResizeObserver(scheduleSettled);
+			observer = new ResizeObserver(() => {
+				syncDrawerInset();
+				scheduleSettled();
+			});
 			observed.forEach((element) => observer.observe(element));
+		}
+
+		// MUI's modal scroll lock mutates <body>'s inline style (padding-right
+		// and overflow) in a layout effect, which changes the layout viewport
+		// width and therefore the sidebar's inset. ResizeObserver runs after
+		// layout, but Firefox can still deliver a requestAnimationFrame callback
+		// against the old inset before the observer callback paints; observing
+		// the attribute mutation directly lets us publish the new inset in the
+		// microtask right after the mutation, before the next frame is sampled
+		// or painted. The observer stays scoped to the admin chrome roots and
+		// never observes #arm-root, so writing --arm-drawer-inset cannot feed
+		// back into it.
+		let chromeObserver = null;
+		if (typeof MutationObserver === 'function') {
+			chromeObserver = new MutationObserver(() => {
+				syncDrawerInset();
+				scheduleSettled();
+			});
+			const chromeTargets = [doc.body, doc.documentElement].filter(Boolean);
+			chromeTargets.forEach((element) => {
+				chromeObserver.observe(element, {
+					attributes: true,
+					attributeFilter: ['style', 'class'],
+				});
+			});
 		}
 
 		// Browser zoom can change the CSS geometry without a window resize in
@@ -524,6 +570,9 @@ export default function useWpAdminChrome(direction) {
 			}
 			if (observer) {
 				observer.disconnect();
+			}
+			if (chromeObserver) {
+				chromeObserver.disconnect();
 			}
 		};
 	}, [direction]);

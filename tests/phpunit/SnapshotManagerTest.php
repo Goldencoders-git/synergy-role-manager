@@ -182,6 +182,52 @@ class SnapshotManagerTest extends TestCase {
 		$this->assertSame( array( array( 'role' => 'editor', 'cap' => 'edit_posts' ) ), $diff['removed_caps'] );
 	}
 
+	/**
+	 * SRM-1115-020: diff_states must compare capability VALUES, not key
+	 * presence alone. absent->false is not a grant, false->true is an
+	 * addition, true->false is a removal, and true->absent is a removal
+	 * while false->absent is not.
+	 */
+	public function test_diff_states_compares_capability_values(): void {
+		$before = array(
+			'reviewer' => array(
+				'read'           => true,
+				'edit_posts'     => true,
+				'publish_posts'  => false,
+				'denied_future'  => false,
+			),
+		);
+		$after = array(
+			'reviewer' => array(
+				'read'           => true,
+				'edit_posts'     => false,
+				'publish_posts'  => true,
+				'added_future'   => false,
+				'granted_new'    => true,
+			),
+		);
+
+		$diff = SnapshotManager::diff_states( $before, $after );
+
+		$this->assertSame( array(), $diff['added_roles'] );
+		$this->assertSame( array(), $diff['removed_roles'] );
+		$this->assertSame(
+			array(
+				array( 'role' => 'reviewer', 'cap' => 'publish_posts' ),
+				array( 'role' => 'reviewer', 'cap' => 'granted_new' ),
+			),
+			$diff['added_caps'],
+			'false->true and a new truthy cap are additions; absent->false is NOT added.'
+		);
+		$this->assertSame(
+			array(
+				array( 'role' => 'reviewer', 'cap' => 'edit_posts' ),
+			),
+			$diff['removed_caps'],
+			'true->false is a removal; false->absent is NOT a removal.'
+		);
+	}
+
 	public function test_plugin_label_extracts_directory_component(): void {
 		$this->assertSame( 'acme', SnapshotManager::plugin_label( 'acme/acme.php' ) );
 		$this->assertSame( 'standalone.php', SnapshotManager::plugin_label( 'standalone.php' ) );

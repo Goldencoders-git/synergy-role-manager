@@ -50,6 +50,13 @@ class BacktraceTracker {
 	 * `plugins_loaded` fires.
 	 */
 	public static function init(): void {
+		// LICENSE GATE: Layer 2 tracking is a License-Protected Feature. Not
+		// registering the filter stops NEW evidence being collected; evidence
+		// already stored is never read, rewritten or deleted here.
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			return;
+		}
+
 		$settings = get_option( 'arm_settings', array() );
 		$enabled  = ! isset( $settings['enable_backtrace_tracking'] ) || $settings['enable_backtrace_tracking'];
 
@@ -60,27 +67,60 @@ class BacktraceTracker {
 		global $wpdb;
 		$role_option_key = $wpdb->get_blog_prefix() . 'user_roles';
 
-		// `pre_update_option_{$option}` fires with ($new_value, $old_value)
-		// right before WordPress writes the option to the database. We
-		// observe the diff here and then return $new_value completely
-		// unchanged - this hook is purely a tap, never a modification point.
-		add_filter( "pre_update_option_{$role_option_key}", array( __CLASS__, 'observe_roles_option_write' ), 10, 2 );
+		// SRM-1115-020: observe the POST-WRITE actions (`update_option_{$key}`
+		// / `add_option_{$key}`). WordPress fires these only after the option
+		// has actually been persisted, so a failed database write never
+		// produces backtrace or attribution evidence for a change that never
+		// landed. The hooks remain pure observers and never modify the write.
+		add_action( "update_option_{$role_option_key}", array( __CLASS__, 'observe_roles_option_write' ), 10, 2 );
+		add_action( "add_option_{$role_option_key}", array( __CLASS__, 'observe_roles_option_add' ), 10, 2 );
 	}
 
 	/**
-	 * @param mixed $new_value The roles array about to be written.
-	 * @param mixed $old_value The roles array currently in the database.
-	 * @return mixed $new_value, returned completely unmodified.
+	 * Post-write observer for updates to the roles option.
+	 *
+	 * WordPress passes ($old_value, $new_value, $option) to the
+	 * `update_option_{$option}` action after a successful persistence.
+	 *
+	 * @param mixed $old_value The roles array stored before this write.
+	 * @param mixed $new_value The roles array that was persisted.
+	 * @return mixed $new_value returned unchanged for callers invoking it directly.
 	 */
-	public static function observe_roles_option_write( $new_value, $old_value ) {
-		if ( ! is_array( $new_value ) || ! is_array( $old_value ) ) {
-			return $new_value;
+	public static function observe_roles_option_write( $old_value, $new_value ) {
+		self::record_roles_transition( is_array( $old_value ) ? $old_value : array(), $new_value );
+		return $new_value;
+	}
+
+	/**
+	 * Post-write observer for the first write of the roles option.
+	 *
+	 * WordPress passes ($option, $value) to `add_option_{$option}`.
+	 *
+	 * @param string $option    Option name.
+	 * @param mixed  $new_value The roles array that was persisted.
+	 * @return void
+	 */
+	public static function observe_roles_option_add( $option, $new_value ): void {
+		self::record_roles_transition( array(), $new_value );
+	}
+
+	/**
+	 * Diffs the transition and records one mutation per real change. Only
+	 * called after the roles option was persisted successfully.
+	 *
+	 * @param array $old_value Roles array before the write.
+	 * @param mixed $new_value Roles array after the write.
+	 * @return void
+	 */
+	private static function record_roles_transition( array $old_value, $new_value ): void {
+		if ( ! is_array( $new_value ) ) {
+			return;
 		}
 
 		$diff = self::diff_roles_arrays( $old_value, $new_value );
 
 		if ( empty( $diff['added_roles'] ) && empty( $diff['added_caps'] ) && empty( $diff['removed_caps'] ) && empty( $diff['removed_roles'] ) ) {
-			return $new_value;
+			return;
 		}
 
 		// Capture exactly once per write, identifying the real external
@@ -102,10 +142,6 @@ class BacktraceTracker {
 		foreach ( $diff['removed_caps'] as $entry ) {
 			self::record_mutation( 'remove_cap', $entry['role'], $entry['cap'], $caller_file, $caller_plugin, $trace );
 		}
-
-		// CRITICAL: always return $new_value completely unmodified. This
-		// hook exists purely to observe the write, never to alter it.
-		return $new_value;
 	}
 
 	/**

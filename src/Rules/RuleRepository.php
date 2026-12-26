@@ -24,9 +24,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 class RuleRepository {
 
 	/**
-	 * Supported condition types for v1 (simple Rule Builder).
+	 * Supported condition types.
+	 *
+	 * v1: time, ip, ownership, user_meta (capability rules).
+	 * v1.1.6: role, user_identity, login_state, content_type, content_item,
+	 * taxonomy - the conditions the content-access expansion needs. They are
+	 * extra types of the SAME flat condition model (AND/OR between them),
+	 * not a second rule format.
 	 */
-	const SUPPORTED_CONDITION_TYPES = array( 'time', 'ip', 'ownership', 'user_meta' );
+	const SUPPORTED_CONDITION_TYPES = array(
+		'time',
+		'ip',
+		'ownership',
+		'user_meta',
+		'role',
+		'user_identity',
+		'login_state',
+		'content_type',
+		'content_item',
+		'taxonomy',
+	);
+
+	/**
+	 * Supported rule targets (v1.1.6). 'capability' is the original and
+	 * remains the default for every stored and incoming rule that does not
+	 * name a target.
+	 */
+	const SUPPORTED_TARGET_TYPES = array( 'capability', 'post_type', 'post', 'taxonomy', 'media' );
+
+	/**
+	 * Supported actions (v1.1.6). deny/allow keep their original meaning;
+	 * redirect and message are restricting actions with extra configuration.
+	 */
+	const SUPPORTED_ACTIONS = array( 'allow', 'deny', 'redirect', 'message' );
 
 	/**
 	 * Capabilities a deny rule may never target: denying any of these would
@@ -60,7 +90,10 @@ class RuleRepository {
 		// A storage failure is never silently reported as "no rules exist":
 		// return the empty array the contract promises and surface the error
 		// diagnosably.
-		$rows = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY priority ASC, id DESC", ARRAY_A );
+		// SRM-1115-021: deterministic tie order matches RuleEngine's evaluation
+		// contract (priority ASC, then id ASC) instead of breaking ties in
+		// descending id order.
+		$rows = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY priority ASC, id ASC", ARRAY_A );
 
 		if ( ! is_array( $rows ) ) {
 			error_log(
@@ -124,6 +157,7 @@ class RuleRepository {
 		$now   = gmdate( 'Y-m-d H:i:s' );
 
 		$current_user = wp_get_current_user();
+		$target       = self::normalize_target( $data );
 
 		$inserted = $wpdb->insert(
 			$table,
@@ -131,17 +165,20 @@ class RuleRepository {
 				'rule_name'       => sanitize_text_field( (string) $data['rule_name'] ),
 				'description'     => isset( $data['description'] ) ? sanitize_textarea_field( (string) $data['description'] ) : null,
 				'role_key'        => ! empty( $data['role_key'] ) ? (string) $data['role_key'] : null,
-				'capability_key'  => (string) $data['capability_key'],
+				'capability_key'  => $target['capability_key'],
+				'target_type'     => $target['target_type'],
+				'target_value'    => $target['target_value'],
+				'action_config'   => $target['action_config'],
 				'conditions_json' => wp_json_encode( $data['conditions'] ),
-				'match_logic'     => in_array( strtoupper( (string) ( $data['match_logic'] ?? 'AND' ) ), array( 'AND', 'OR' ), true ) ? strtoupper( (string) ( $data['match_logic'] ?? 'AND' ) ) : 'AND',
-				'rule_action'     => in_array( strtolower( (string) ( $data['rule_action'] ?? 'deny' ) ), array( 'allow', 'deny' ), true ) ? strtolower( (string) ( $data['rule_action'] ?? 'deny' ) ) : 'deny',
+				'match_logic'     => self::normalize_match_logic( $data['match_logic'] ?? 'AND' ),
+				'rule_action'     => $target['rule_action'],
 				'is_active'       => self::normalize_bool( $data['is_active'] ?? true ) ? 1 : 0,
-				'priority'        => isset( $data['priority'] ) ? (int) $data['priority'] : 10,
+				'priority'        => isset( $data['priority'] ) && null !== $data['priority'] ? (int) $data['priority'] : 10,
 				'created_by'      => $current_user && $current_user->ID ? $current_user->ID : null,
 				'created_at'      => $now,
 				'updated_at'      => $now,
 			),
-			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s' )
 		);
 
 		// PERSISTENCE CONTRACT: a failed insert (false) or a missing/wrong
@@ -194,16 +231,21 @@ class RuleRepository {
 		global $wpdb;
 		$table = Database::table( 'rules' );
 
+		$target = self::normalize_target( $data );
+
 		$updated = $wpdb->update(
 			$table,
 			array(
 				'rule_name'       => sanitize_text_field( (string) $data['rule_name'] ),
 				'description'     => isset( $data['description'] ) ? sanitize_textarea_field( (string) $data['description'] ) : null,
 				'role_key'        => ! empty( $data['role_key'] ) ? (string) $data['role_key'] : null,
-				'capability_key'  => (string) $data['capability_key'],
+				'capability_key'  => $target['capability_key'],
+				'target_type'     => $target['target_type'],
+				'target_value'    => $target['target_value'],
+				'action_config'   => $target['action_config'],
 				'conditions_json' => wp_json_encode( $data['conditions'] ),
-				'match_logic'     => in_array( strtoupper( (string) ( $data['match_logic'] ?? 'AND' ) ), array( 'AND', 'OR' ), true ) ? strtoupper( (string) ( $data['match_logic'] ?? 'AND' ) ) : 'AND',
-				'rule_action'     => in_array( strtolower( (string) ( $data['rule_action'] ?? 'deny' ) ), array( 'allow', 'deny' ), true ) ? strtolower( (string) ( $data['rule_action'] ?? 'deny' ) ) : 'deny',
+				'match_logic'     => self::normalize_match_logic( $data['match_logic'] ?? 'AND' ),
+				'rule_action'     => $target['rule_action'],
 				// CRITICAL boolean normalization: REST/database values arrive
 				// as true/"1"/1/"0"/0/false - the client's explicit value
 				// ALWAYS wins; we never re-derive activity from other fields.
@@ -215,11 +257,12 @@ class RuleRepository {
 				// submitted value always wins, but only when it was actually
 				// submitted; otherwise the existing priority is kept.
 				'priority'        => null !== ( $data['priority'] ?? null ) ? (int) $data['priority'] : (int) ( $existing['priority'] ?? 10 ),
-				'updated_at'      => gmdate( 'Y-m-d H:i:s' ),
-			),		array( 'id' => $id ),
-		array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s' ),
-		array( '%d' )
-	);
+								'updated_at'      => gmdate( 'Y-m-d H:i:s' ),
+			),
+			array( 'id' => $id ),
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s' ),
+			array( '%d' )
+		);
 
 		// PERSISTENCE CONTRACT: false = genuine database failure. 0 affected
 		// rows is NOT an error here: the record was verified to exist above,
@@ -300,6 +343,185 @@ class RuleRepository {
 	}
 
 	/**
+	 * Normalizes match_logic to AND/OR.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	private static function normalize_match_logic( $value ): string {
+		$logic = strtoupper( (string) $value );
+		return in_array( $logic, array( 'AND', 'OR' ), true ) ? $logic : 'AND';
+	}
+
+	/**
+	 * Computes the stored target/capability/action columns from validated
+	 * input. Never throws: validation ran first.
+	 *
+	 * @param array $data Validated payload.
+	 * @return array{capability_key:?string,target_type:string,target_value:?string,action_config:?string,rule_action:string}
+	 */
+	private static function normalize_target( array $data ): array {
+		$type = strtolower( (string) ( $data['target_type'] ?? 'capability' ) );
+		if ( ! in_array( $type, self::SUPPORTED_TARGET_TYPES, true ) ) {
+			$type = 'capability';
+		}
+
+		$action = strtolower( (string) ( $data['rule_action'] ?? 'deny' ) );
+		if ( ! in_array( $action, self::SUPPORTED_ACTIONS, true ) ) {
+			$action = 'deny';
+		}
+
+		$value = isset( $data['target_value'] ) && is_scalar( $data['target_value'] )
+			? trim( (string) $data['target_value'] )
+			: '';
+
+		$config = null;
+		if ( 'redirect' === $action || 'message' === $action ) {
+			$incoming = $data['action_config'] ?? array();
+			if ( is_string( $incoming ) ) {
+				$incoming = json_decode( $incoming, true );
+			}
+			$incoming = is_array( $incoming ) ? $incoming : array();
+
+			$config = array();
+			if ( 'redirect' === $action ) {
+				$config['redirect_url'] = esc_url_raw( trim( (string) ( $incoming['redirect_url'] ?? '' ) ) );
+			}
+			$message = isset( $incoming['message'] ) && is_scalar( $incoming['message'] )
+				? sanitize_textarea_field( (string) $incoming['message'] )
+				: '';
+			if ( '' !== $message ) {
+				$config['message'] = $message;
+			}
+			$config = wp_json_encode( $config );
+		}
+
+		return array(
+			'capability_key' => 'capability' === $type
+				? (string) ( $data['capability_key'] ?? '' )
+				: null,
+			'target_type'    => $type,
+			'target_value'   => '' === $value ? null : $value,
+			'action_config'  => $config,
+			'rule_action'    => $action,
+		);
+	}
+
+	/**
+	 * Validates the rule target. Returns true or a translated message.
+	 *
+	 * @param array $data Payload.
+	 * @return bool|string
+	 */
+	private static function validate_target( array $data ) {
+		$type = strtolower( (string) ( $data['target_type'] ?? 'capability' ) );
+
+		if ( ! in_array( $type, self::SUPPORTED_TARGET_TYPES, true ) ) {
+			return __( 'نوع هدف قانون نامعتبر است.', 'synergy-role-manager' );
+		}
+
+		if ( 'capability' === $type ) {
+			return true;
+		}
+
+		$value = isset( $data['target_value'] ) && is_scalar( $data['target_value'] )
+			? trim( (string) $data['target_value'] )
+			: '';
+
+		switch ( $type ) {
+			case 'post_type':
+				if ( '' === $value || ! preg_match( self::IDENTIFIER_PATTERN, $value ) ) {
+					return __( 'نوع محتوا برای هدف قانون لازم است.', 'synergy-role-manager' );
+				}
+				return true;
+
+			case 'post':
+				if ( ! ctype_digit( $value ) || (int) $value <= 0 ) {
+					return __( 'شناسه محتوای هدف باید یک عدد مثبت باشد.', 'synergy-role-manager' );
+				}
+				return true;
+
+			case 'media':
+				if ( '' !== $value && ( ! ctype_digit( $value ) || (int) $value <= 0 ) ) {
+					return __( 'هدف رسانه باید خالی (همه رسانه‌ها) یا شناسه یک فایل باشد.', 'synergy-role-manager' );
+				}
+				return true;
+
+			case 'taxonomy':
+				$taxonomy = $value;
+				if ( false !== strpos( $value, ':' ) ) {
+					list( $taxonomy, $term ) = explode( ':', $value, 2 );
+					if ( ! ctype_digit( (string) $term ) || (int) $term <= 0 ) {
+						return __( 'شناسه اصطلاح در هدف دسته‌بندی نامعتبر است.', 'synergy-role-manager' );
+					}
+				}
+				if ( '' === $taxonomy || ! preg_match( self::IDENTIFIER_PATTERN, $taxonomy ) ) {
+					return __( 'نام دسته‌بندی (تاکسونومی) برای هدف قانون لازم است.', 'synergy-role-manager' );
+				}
+				return true;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Validates the rule action and its configuration.
+	 *
+	 * @param array $data Payload.
+	 * @return bool|string
+	 */
+	private static function validate_action( array $data ) {
+		$action = strtolower( (string) ( $data['rule_action'] ?? 'deny' ) );
+
+		if ( ! in_array( $action, self::SUPPORTED_ACTIONS, true ) ) {
+			return __( 'نوع اقدام قانون نامعتبر است.', 'synergy-role-manager' );
+		}
+
+		if ( ! in_array( $action, array( 'redirect', 'message' ), true ) ) {
+			return true;
+		}
+
+		$config = $data['action_config'] ?? array();
+		if ( is_string( $config ) ) {
+			$config = json_decode( $config, true );
+		}
+		$config = is_array( $config ) ? $config : array();
+
+		if ( 'redirect' === $action ) {
+			$url = esc_url_raw( trim( (string) ( $config['redirect_url'] ?? '' ) ) );
+			$parts = wp_parse_url( $url );
+
+			if ( '' === $url || ! is_array( $parts ) ) {
+				return __( 'برای اقدام «انتقال»، یک نشانی مقصد معتبر لازم است.', 'synergy-role-manager' );
+			}
+
+			$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+			// SRM-1115-022: a protocol-relative URL (`//host/path`) has no
+			// scheme and starts with `/`, so the old check accepted it as a
+			// local relative path. Relative redirects must start with exactly
+			// one leading slash.
+			$is_relative = '' === $scheme && 0 === strpos( $url, '/' ) && 0 !== strpos( $url, '//' );
+			$is_absolute = in_array( $scheme, array( 'http', 'https' ), true );
+
+			if ( ! $is_relative && ! $is_absolute ) {
+				return __( 'نشانی مقصد باید با http، https یا / شروع شود.', 'synergy-role-manager' );
+			}
+		}
+
+		if ( 'message' === $action ) {
+			$message = isset( $config['message'] ) && is_scalar( $config['message'] ) ? trim( (string) $config['message'] ) : '';
+			if ( '' === $message ) {
+				return __( 'برای اقدام «نمایش پیام»، متن پیام لازم است.', 'synergy-role-manager' );
+			}
+			if ( strlen( $message ) > 2000 ) {
+				return __( 'متن پیام نمی‌تواند بیش از ۲۰۰۰ نویسه باشد.', 'synergy-role-manager' );
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Validates the incoming rule payload shape for v1's supported
 	 * condition types. Validation is strict and fail-safe: any malformed,
 	 * incomplete, or empty condition rejects the whole payload with a
@@ -310,23 +532,41 @@ class RuleRepository {
 			return array( 'valid' => false, 'message' => __( 'نام قانون الزامی است.', 'synergy-role-manager' ) );
 		}
 
-		// Identifier validation: reject (don't transform) invalid keys.
-		if ( empty( $data['capability_key'] ) || ! is_string( $data['capability_key'] ) || ! preg_match( self::IDENTIFIER_PATTERN, $data['capability_key'] ) ) {
-			return array(
-				'valid'   => false,
-				/* translators: %s: allowed charset */
-				'message' => sprintf( __( 'کلید قابلیت نامعتبر است. فقط حروف، اعداد، نقطه، خط تیره و زیرخط مجاز است (%s).', 'synergy-role-manager' ), 'A-Z a-z 0-9 _ . -' ),
-			);
+		$target_check = self::validate_target( $data );
+		if ( true !== $target_check ) {
+			return array( 'valid' => false, 'message' => $target_check );
 		}
 
-		// SAFETY: protected capabilities can never be targeted by a rule
-		// (deny rules on these would lock administrators out).
-		if ( ProtectedTargets::is_protected_capability( (string) $data['capability_key'] ) ) {
-			return array(
-				'valid'   => false,
-				/* translators: %s: capability name */
-				'message' => sprintf( __( 'قابلیت محافظت‌شده %s نمی‌تواند هدف قانون باشد (جلوگیری از قفل شدن مدیران).', 'synergy-role-manager' ), sanitize_text_field( $data['capability_key'] ) ),
-			);
+		$action_check = self::validate_action( $data );
+		if ( true !== $action_check ) {
+			return array( 'valid' => false, 'message' => $action_check );
+		}
+
+		$target_type = strtolower( (string) ( $data['target_type'] ?? 'capability' ) );
+
+		// A capability target keeps the original contract: the capability key
+		// is required and protected capabilities can never be targeted.
+		// A content target (post type / item / taxonomy / media) does not
+		// take a capability at all.
+		if ( 'capability' === $target_type ) {
+			// Identifier validation: reject (don't transform) invalid keys.
+			if ( empty( $data['capability_key'] ) || ! is_string( $data['capability_key'] ) || ! preg_match( self::IDENTIFIER_PATTERN, $data['capability_key'] ) ) {
+				return array(
+					'valid'   => false,
+					/* translators: %s: allowed charset */
+					'message' => sprintf( __( 'کلید قابلیت نامعتبر است. فقط حروف، اعداد، نقطه، خط تیره و زیرخط مجاز است (%s).', 'synergy-role-manager' ), 'A-Z a-z 0-9 _ . -' ),
+				);
+			}
+
+			// SAFETY: protected capabilities can never be targeted by a rule
+			// (deny rules on these would lock administrators out).
+			if ( ProtectedTargets::is_protected_capability( (string) $data['capability_key'] ) ) {
+				return array(
+					'valid'   => false,
+					/* translators: %s: capability name */
+					'message' => sprintf( __( 'قابلیت محافظت‌شده %s نمی‌تواند هدف قانون باشد (جلوگیری از قفل شدن مدیران).', 'synergy-role-manager' ), sanitize_text_field( $data['capability_key'] ) ),
+				);
+			}
 		}
 
 		if ( ! empty( $data['role_key'] ) ) {
@@ -478,6 +718,94 @@ class RuleRepository {
 				if ( 'post' !== $object_type ) {
 					/* translators: %d: condition number */
 					return sprintf( __( 'نوع شیء در شرط شماره %d پشتیبانی نمی‌شود.', 'synergy-role-manager' ), $which );
+				}
+				break;
+
+			case 'role':
+				$roles = $value['roles'] ?? array();
+				if ( ! is_array( $roles ) || array() === $roles ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'شرط نقش شماره %d نیاز به حداقل یک نقش دارد.', 'synergy-role-manager' ), $which );
+				}
+				foreach ( $roles as $role_key ) {
+					if ( ! is_string( $role_key ) || ! preg_match( self::IDENTIFIER_PATTERN, $role_key ) ) {
+						/* translators: %d: condition number */
+						return sprintf( __( 'نقش در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+					}
+				}
+				if ( isset( $value['match'] ) && ! in_array( (string) $value['match'], array( 'any', 'all' ), true ) ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'حالت تطبیق نقش در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+				}
+				break;
+
+			case 'user_identity':
+				$ids = $value['user_ids'] ?? array();
+				if ( ! is_array( $ids ) || array() === $ids ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'شرط کاربر شماره %d نیاز به حداقل یک شناسه کاربر دارد.', 'synergy-role-manager' ), $which );
+				}
+				foreach ( $ids as $user_id ) {
+					if ( ! is_numeric( $user_id ) || (int) $user_id <= 0 ) {
+						/* translators: %d: condition number */
+						return sprintf( __( 'شناسه کاربر در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+					}
+				}
+				break;
+
+			case 'login_state':
+				$state = $value['state'] ?? '';
+				if ( ! in_array( (string) $state, array( 'authenticated', 'anonymous' ), true ) ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'وضعیت ورود در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+				}
+				break;
+
+			case 'content_type':
+				$types = $value['post_types'] ?? array();
+				if ( ! is_array( $types ) || array() === $types ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'شرط نوع محتوا شماره %d نیاز به حداقل یک نوع محتوا دارد.', 'synergy-role-manager' ), $which );
+				}
+				foreach ( $types as $post_type ) {
+					if ( ! is_string( $post_type ) || ! preg_match( self::IDENTIFIER_PATTERN, $post_type ) ) {
+						/* translators: %d: condition number */
+						return sprintf( __( 'نوع محتوا در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+					}
+				}
+				break;
+
+			case 'content_item':
+				$ids = $value['post_ids'] ?? array();
+				if ( ! is_array( $ids ) || array() === $ids ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'شرط محتوای خاص شماره %d نیاز به حداقل یک شناسه دارد.', 'synergy-role-manager' ), $which );
+				}
+				foreach ( $ids as $post_id ) {
+					if ( ! is_numeric( $post_id ) || (int) $post_id <= 0 ) {
+						/* translators: %d: condition number */
+						return sprintf( __( 'شناسه محتوا در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+					}
+				}
+				break;
+
+			case 'taxonomy':
+				$taxonomy = $value['taxonomy'] ?? '';
+				if ( ! is_string( $taxonomy ) || '' === trim( $taxonomy ) || ! preg_match( self::IDENTIFIER_PATTERN, $taxonomy ) ) {
+					/* translators: %d: condition number */
+					return sprintf( __( 'نام دسته‌بندی در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+				}
+				if ( isset( $value['term_ids'] ) ) {
+					if ( ! is_array( $value['term_ids'] ) ) {
+						/* translators: %d: condition number */
+						return sprintf( __( 'شناسه اصطلاح‌ها در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+					}
+					foreach ( $value['term_ids'] as $term_id ) {
+						if ( ! is_numeric( $term_id ) || (int) $term_id <= 0 ) {
+							/* translators: %d: condition number */
+							return sprintf( __( 'شناسه اصطلاح در شرط شماره %d نامعتبر است.', 'synergy-role-manager' ), $which );
+						}
+					}
 				}
 				break;
 

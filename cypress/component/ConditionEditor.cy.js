@@ -150,6 +150,74 @@ describe('<ConditionEditor /> - remove button', () => {
 	});
 });
 
+describe('<ConditionEditor /> - incremental multi-value typing (SRM-1115-014)', () => {
+	const cases = [
+		{
+			type: 'user_identity',
+			field: 'user_ids',
+			testId: 'condition-user-ids',
+			typed: '1, 2',
+			expected: [1, 2],
+			shown: '1, 2',
+		},
+		{
+			type: 'content_item',
+			field: 'post_ids',
+			testId: 'condition-post-ids',
+			typed: '12, 34',
+			expected: [12, 34],
+			shown: '12, 34',
+		},
+		{
+			type: 'taxonomy',
+			field: 'term_ids',
+			testId: 'condition-term-ids',
+			typed: '5, 6',
+			expected: [5, 6],
+			shown: '5, 6',
+		},
+		{
+			type: 'content_type',
+			field: 'post_types',
+			testId: 'condition-post-types',
+			typed: 'post, page',
+			expected: ['post', 'page'],
+			shown: 'post, page',
+		},
+	];
+
+	cases.forEach((c) => {
+		it(`keeps separators while typing ${c.field} key by key and commits normalized values`, () => {
+			const onChange = cy.stub().as('onChange');
+			cy.mount(
+				withProviders(
+					<ControlledConditionEditor
+						initialCondition={{ type: c.type, value: {} }}
+						onChange={onChange}
+						onRemove={cy.stub()}
+					/>
+				)
+			);
+
+			cy.get(`[data-testid="${c.testId}"]`).as('input');
+			// One character at a time: the comma/space must stay visible so the
+			// next value can be typed (regression: re-serialization erased it).
+			[...c.typed].forEach((ch) => {
+				cy.get('@input').type(ch, { delay: 0 });
+			});
+
+			cy.get('@input').should('have.value', c.shown);
+			cy.get('@input').blur();
+			cy.get('@input').should('have.value', c.shown);
+
+			cy.get('@onChange').then((stub) => {
+				const lastArg = stub.lastCall ? stub.lastCall.args[0] : null;
+				expect(lastArg?.value?.[c.field]).to.deep.equal(c.expected);
+			});
+		});
+	});
+});
+
 describe('<ConditionEditor /> - testIdPrefix', () => {
 	it('applies a custom testIdPrefix to all of its child elements', () => {
 		const condition = { type: 'time', value: {} };

@@ -88,8 +88,16 @@ class Database {
 		 * build (an out-of-band write), and because the comparison below is a
 		 * strict !==, it triggers exactly one probe-verified repair instead
 		 * of being treated as "newer, do nothing".
+		 *
+		 * 1.1.6 (content access expansion):
+		 *  - arm_rules gains target_type / target_value / action_config so one
+		 *    rule model addresses capabilities AND content (post type, single
+		 *    item, taxonomy, media) with allow / deny / redirect / message;
+		 *  - every column is NULLABLE with a default, and dbDelta only ADDS
+		 *    columns, so existing rules keep their exact stored meaning
+		 *    (target_type defaults to 'capability').
 		 */
-		const DB_VERSION = '1.1.4';
+		const DB_VERSION = '1.1.6';
 
 	/**
 	 * MySQL advisory lock name guarding the identity migration (F-02A 13).
@@ -134,7 +142,12 @@ class Database {
 		'source_attribution' => array( 'item_type', 'item_key', 'role_key', 'item_hash', 'source_type', 'confidence', 'resolved_by_layer', 'is_manually_overridden', 'last_resolved_at' ),
 		'backtrace_log'      => array( 'action_type', 'role_key', 'capability_key', 'created_at' ),
 		'audit_log'          => array( 'action_type', 'object_type', 'object_key', 'before_state', 'after_state', 'created_at' ),
-		'rules'              => array( 'rule_name', 'conditions_json', 'match_logic', 'rule_action', 'is_active', 'created_at', 'updated_at' ),
+		// 1.1.6: target_type/target_value/action_config extend the same rule
+		// model to content targets and redirect/message actions.
+		'rules'              => array( 'rule_name', 'conditions_json', 'match_logic', 'rule_action', 'is_active', 'target_type', 'target_value', 'action_config', 'created_at', 'updated_at' ),
+		// 1.1.5: Role Lifecycle Management (time-limited role assignments).
+		'role_lifecycles'       => array( 'user_id', 'role_key', 'status', 'expires_at', 'previous_roles_json', 'granted_at', 'renewal_count', 'created_at' ),
+		'role_lifecycle_events' => array( 'lifecycle_id', 'user_id', 'role_key', 'event_type', 'detail', 'created_at' ),
 	);
 
 	/**
@@ -268,7 +281,12 @@ class Database {
 			// "ready" (lookups would misbehave and the unique index would be
 			// impossible to use). AUD-09: core_baseline carries the same
 			// identity column and is verified identically.
-			if ( 'source_attribution' === $key || 'core_baseline' === $key ) {
+			//
+			// SRM-1115-003: only query item_hash when the column actually
+			// exists. Probing it on a legacy/partial table without the column
+			// produced a raw SQL error and a misleading health verdict.
+			if ( ( 'source_attribution' === $key || 'core_baseline' === $key )
+				&& ! in_array( 'item_hash', $missing_columns, true ) ) {
 				global $wpdb;
 				$table = self::table( $key );
 				$empty_hashes = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE item_hash = ''" );
@@ -330,6 +348,8 @@ class Database {
 	 *
 	 * @return bool True when identity storage is verified ready.
 	 */
+	const IDENTITY_BATCH_SIZE = 500;
+
 	private static function migrate_identity_storage(): bool {
 		global $wpdb;
 
@@ -350,31 +370,34 @@ class Database {
 			// found in core_baseline cannot leave source_attribution already
 			// re-hashed (F-02A: "no partial mutation before a duplicate is
 			// discovered").
-			$pending = array();
+			//
+			// SRM-1115-003: the scan is keyset-paginated and reads only the
+			// columns the identity needs instead of loading the whole table
+			// with SELECT * — populated tables no longer risk upgrade-time
+			// memory/timeouts. Missing legacy columns are read as their
+			// empty/NULL default here and created (guarded, additive) in
+			// phase 2, so a missing role_key can never block the upgrade.
 			foreach ( array( 'source_attribution', 'core_baseline' ) as $key ) {
 				if ( ! self::table_exists( $key ) ) {
 					continue;
 				}
 
-				$rows = $wpdb->get_results( 'SELECT * FROM ' . self::table( $key ), ARRAY_A );
-				if ( ! is_array( $rows ) ) {
+				$duplicates = self::scan_identity_duplicates( $key );
+				if ( null === $duplicates ) {
 					self::record_schema_error( 'migration_read_failed_' . $key );
 					return false;
 				}
 
-				$duplicates = self::identity_duplicate_groups( $rows );
 				if ( array() !== $duplicates ) {
 					self::report_identity_duplicates( $key, $duplicates );
 					self::record_schema_error( 'duplicate_identities_' . $key, $duplicates );
 					return false;
 				}
-
-				$pending[ $key ] = $rows;
 			}
 
 			// PHASE 2 — APPLY (still under the same lock).
-			foreach ( $pending as $key => $rows ) {
-				if ( ! self::migrate_identity_table( $key, $rows ) ) {
+			foreach ( array( 'source_attribution', 'core_baseline' ) as $key ) {
+				if ( ! self::migrate_identity_table( $key ) ) {
 					return false;
 				}
 			}
@@ -385,14 +408,143 @@ class Database {
 	}
 
 	/**
+	 * Scans one identity table for duplicate logical identities using
+	 * keyset pagination. PURE READ: no row or schema mutation happens here.
+	 *
+	 * @param string $key Short table key.
+	 * @return array<int,string>|null Duplicate descriptions, or null on read error.
+	 */
+	private static function scan_identity_duplicates( string $key ): ?array {
+		global $wpdb;
+
+		$table   = self::table( $key );
+		$select  = self::identity_select( self::table_columns( $key ), false );
+		$grouped = array();
+		$last_id = 0;
+		$batch   = self::IDENTITY_BATCH_SIZE;
+
+		while ( true ) {
+			$before = $last_id;
+			$rows   = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT {$select} FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					$last_id,
+					$batch
+				),
+				ARRAY_A
+			);
+			if ( ! is_array( $rows ) ) {
+				return null;
+			}
+
+			foreach ( $rows as $row ) {
+				$id = (int) ( $row['id'] ?? 0 );
+				if ( $id > $last_id ) {
+					$last_id = $id;
+				}
+				$identity = self::item_hash(
+					(string) ( $row['item_type'] ?? '' ),
+					(string) ( $row['item_key'] ?? '' ),
+					self::stored_role_component( $row )
+				);
+				$grouped[ $identity ][] = $id;
+			}
+
+			if ( count( $rows ) < $batch || $last_id <= $before ) {
+				break;
+			}
+		}
+
+		$duplicates = array();
+		foreach ( $grouped as $identity => $ids ) {
+			if ( count( $ids ) > 1 ) {
+				$duplicates[] = $identity . ' (ids: ' . implode( ',', $ids ) . ')';
+			}
+		}
+		return $duplicates;
+	}
+
+	/**
+	 * Builds the minimal identity projection, substituting safe defaults for
+	 * columns a legacy/partial table does not have yet.
+	 *
+	 * @param array<string> $columns   Columns present on the physical table.
+	 * @param bool          $with_hash Include item_hash.
+	 * @return string
+	 */
+	private static function identity_select( array $columns, bool $with_hash ): string {
+		$parts   = array(
+			'id',
+			in_array( 'item_type', $columns, true ) ? 'item_type' : "'' AS item_type",
+			in_array( 'item_key', $columns, true ) ? 'item_key' : "'' AS item_key",
+			in_array( 'role_key', $columns, true ) ? 'role_key' : 'NULL AS role_key',
+		);
+		if ( $with_hash ) {
+			$parts[] = in_array( 'item_hash', $columns, true ) ? 'item_hash' : "'' AS item_hash";
+		}
+		return implode( ', ', $parts );
+	}
+
+	/**
+	 * Physical column names of a modeled table.
+	 *
+	 * @param string $key Short table key.
+	 * @return array<string>
+	 */
+	private static function table_columns( string $key ): array {
+		global $wpdb;
+		$table = self::table( $key );
+		return self::columns_from_show( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A ) );
+	}
+
+	/**
+	 * Adds any missing identity columns with additive, data-preserving DDL.
+	 * Runs under the migration lock; existing rows keep their values.
+	 *
+	 * @param string $key   Short table key.
+	 * @param string $table Full table name.
+	 * @return bool
+	 */
+	private static function ensure_identity_columns( string $key, string $table ): bool {
+		global $wpdb;
+
+		$columns = self::table_columns( $key );
+		$had_hash = in_array( 'item_hash', $columns, true );
+
+		$wanted = array(
+			'item_type' => "ADD COLUMN item_type VARCHAR(20) NOT NULL DEFAULT ''",
+			'item_key'  => "ADD COLUMN item_key VARCHAR(191) NOT NULL DEFAULT ''",
+			'role_key'  => 'ADD COLUMN role_key VARCHAR(191) DEFAULT NULL',
+			'item_hash' => "ADD COLUMN item_hash CHAR(64) NOT NULL DEFAULT ''",
+		);
+		foreach ( $wanted as $column => $ddl ) {
+			if ( in_array( $column, $columns, true ) ) {
+				continue;
+			}
+			if ( false === $wpdb->query( "ALTER TABLE {$table} {$ddl}" ) ) {
+				self::record_schema_error( 'identity_column_failed_' . $key . '_' . $column );
+				return false;
+			}
+			$columns[] = $column;
+		}
+
+		// Legacy hash column (CHAR(32)) widens to the canonical SHA-256 width.
+		if ( $had_hash && false === $wpdb->query( "ALTER TABLE {$table} MODIFY item_hash CHAR(64) NOT NULL DEFAULT ''" ) ) {
+			self::record_schema_error( 'item_hash_column_failed_' . $key );
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * One table's Stop-All identity migration — applies to a row set that
 	 * migrate_identity_storage() already scanned for duplicates.
 	 *
-	 * @param string                          $key  Short table key.
-	 * @param array<int,array<string,mixed>>  $rows Rows read during the scan phase.
+	 * @param string $key Short table key.
 	 * @return bool
 	 */
-	private static function migrate_identity_table( string $key, array $rows ): bool {
+	private static function migrate_identity_table( string $key ): bool {
 		global $wpdb;
 
 		if ( ! self::table_exists( $key ) ) {
@@ -401,13 +553,10 @@ class Database {
 
 		$table = self::table( $key );
 
-		// 2) Column (metadata only; no stored row value changes).
-		$columns = self::columns_from_show( (array) $wpdb->get_results( "SHOW COLUMNS FROM {$table}", ARRAY_A ) );
-		$sql     = in_array( 'item_hash', $columns, true )
-			? "ALTER TABLE {$table} MODIFY item_hash CHAR(64) NOT NULL DEFAULT ''"
-			: "ALTER TABLE {$table} ADD COLUMN item_hash CHAR(64) NOT NULL DEFAULT '' AFTER role_key";
-		if ( false === $wpdb->query( $sql ) ) {
-			self::record_schema_error( 'item_hash_column_failed_' . $key );
+		// 2) Ensure the identity columns exist before reading/using them. A
+		//    legacy table missing role_key used to fail ADD COLUMN ... AFTER
+		//    role_key and abort the whole upgrade before dbDelta could run.
+		if ( ! self::ensure_identity_columns( $key, $table ) ) {
 			return false;
 		}
 
@@ -419,24 +568,56 @@ class Database {
 		//    the migration could never repair those rows. Only the derived
 		//    column is written; no row is removed or re-pointed, and the
 		//    step-1 pre-flight guarantees the canonical values are distinct.
+		//
+		//    Keyset pagination keeps memory bounded on large populated tables
+		//    while guaranteeing every row is visited exactly once.
 		$rewritten = 0;
-		foreach ( $rows as $row ) {
-			if ( ! isset( $row['id'] ) ) {
-				continue;
-			}
-			$identity_hash = self::item_hash(
-				(string) ( $row['item_type'] ?? '' ),
-				(string) ( $row['item_key'] ?? '' ),
-				self::stored_role_component( $row )
+		$last_id   = 0;
+		$batch     = self::IDENTITY_BATCH_SIZE;
+		$columns   = self::table_columns( $key );
+		$select    = self::identity_select( $columns, true );
+
+		while ( true ) {
+			$before = $last_id;
+			$rows   = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT {$select} FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT %d",
+					$last_id,
+					$batch
+				),
+				ARRAY_A
 			);
-			if ( Identity::is_canonical_hash( $row['item_hash'] ?? null ) && (string) $row['item_hash'] === $identity_hash ) {
-				continue;
-			}
-			if ( false === $wpdb->update( $table, array( 'item_hash' => $identity_hash ), array( 'id' => (int) $row['id'] ), array( '%s' ), array( '%d' ) ) ) {
-				self::record_schema_error( 'item_hash_write_failed_' . $key );
+			if ( ! is_array( $rows ) ) {
+				self::record_schema_error( 'migration_read_failed_' . $key );
 				return false;
 			}
-			++$rewritten;
+
+			foreach ( $rows as $row ) {
+				$id = (int) ( $row['id'] ?? 0 );
+				if ( $id > $last_id ) {
+					$last_id = $id;
+				}
+				if ( ! isset( $row['id'] ) ) {
+					continue;
+				}
+				$identity_hash = self::item_hash(
+					(string) ( $row['item_type'] ?? '' ),
+					(string) ( $row['item_key'] ?? '' ),
+					self::stored_role_component( $row )
+				);
+				if ( Identity::is_canonical_hash( $row['item_hash'] ?? null ) && (string) ( $row['item_hash'] ?? '' ) === $identity_hash ) {
+					continue;
+				}
+				if ( false === $wpdb->update( $table, array( 'item_hash' => $identity_hash ), array( 'id' => $id ), array( '%s' ), array( '%d' ) ) ) {
+					self::record_schema_error( 'item_hash_write_failed_' . $key );
+					return false;
+				}
+				++$rewritten;
+			}
+
+			if ( count( $rows ) < $batch || $last_id <= $before ) {
+				break;
+			}
 		}
 
 		// 4) The UNIQUE index, now that the column holds distinct canonical
@@ -664,8 +845,16 @@ class Database {
 				}
 			}
 			if ( ! $found_column ) {
-				self::record_schema_error( 'audit_object_key_missing' );
-				return false;
+				// SRM-1115-003: a partially created legacy table may lack the
+				// column entirely. Add it additively (existing rows get the
+				// empty-string default) instead of failing the upgrade before
+				// dbDelta has a chance to run.
+				if ( false === $wpdb->query( "ALTER TABLE {$table} ADD COLUMN object_key VARCHAR(" . self::AUDIT_OBJECT_KEY_LENGTH . ") NOT NULL DEFAULT ''" ) ) {
+					self::record_schema_error( 'audit_object_key_missing' );
+					return false;
+				}
+				$found_column = true;
+				$width        = self::AUDIT_OBJECT_KEY_LENGTH;
 			}
 			// 2) object_lookup must index only a prefix of the wider column.
 			//    On engines with the 1000-byte composite-key ceiling, an
@@ -674,6 +863,10 @@ class Database {
 			//    today, but 420×4 + 80 = 1760 would be refused), so the index
 			//    is dropped FIRST and rebuilt on a 200-character prefix. Only
 			//    index metadata changes; no row is read or rewritten.
+			//
+			//    SRM-1115-003: if the widening ALTER fails, the dropped index
+			//    is restored (original definition) before returning false —
+			//    a failed migration must never leave the lookup index lost.
 			$has_lookup   = false;
 			$prefix_known = false;
 			$prefix       = 0;
@@ -687,13 +880,16 @@ class Database {
 					$prefix       = null === ( $index['Sub_part'] ?? null ) ? 0 : (int) $index['Sub_part'];
 				}
 			}
+			$needs_widen               = null !== $width && $width < self::AUDIT_OBJECT_KEY_LENGTH;
 			$lookup_covers_full_column = $has_lookup && $prefix_known && 0 === $prefix;
-			if ( $lookup_covers_full_column ) {
+			$index_dropped             = false;
+			if ( $needs_widen && $lookup_covers_full_column ) {
 				if ( false === $wpdb->query( "ALTER TABLE {$table} DROP INDEX object_lookup" ) ) {
 					self::record_schema_error( 'audit_object_lookup_drop_failed' );
 					return false;
 				}
-				$has_lookup = false;
+				$has_lookup    = false;
+				$index_dropped = true;
 			}
 
 			// 3) Column width (data-preserving widening only). A catalog that
@@ -701,9 +897,17 @@ class Database {
 			//    as "already wide enough": the widening is a real-server
 			//    operation, and guessing a width from an absent type would
 			//    re-issue the ALTER on every pass.
-			if ( null !== $width && $width < self::AUDIT_OBJECT_KEY_LENGTH ) {
+			if ( $needs_widen ) {
 				$result = $wpdb->query( "ALTER TABLE {$table} MODIFY object_key VARCHAR(" . self::AUDIT_OBJECT_KEY_LENGTH . ") NOT NULL" );
 				if ( false === $result ) {
+					if ( $index_dropped ) {
+						// Restore the original full-column lookup index so a
+						// failed widening leaves the schema no worse than it
+						// was found.
+						if ( false === $wpdb->query( "ALTER TABLE {$table} ADD KEY object_lookup (object_type, object_key)" ) ) {
+							self::record_schema_error( 'audit_object_lookup_restore_failed' );
+						}
+					}
 					self::record_schema_error( 'audit_object_key_widen_failed' );
 					return false;
 				}
@@ -964,13 +1168,67 @@ class Database {
 			rule_action VARCHAR(10) NOT NULL DEFAULT 'deny',
 			is_active TINYINT(1) NOT NULL DEFAULT 1,
 			priority INT NOT NULL DEFAULT 10,
+			target_type VARCHAR(24) NOT NULL DEFAULT 'capability',
+			target_value VARCHAR(191) DEFAULT NULL,
+			action_config TEXT DEFAULT NULL,
 			created_by BIGINT UNSIGNED DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),
 			KEY cap_lookup (capability_key),
 			KEY role_lookup (role_key),
-			KEY active_lookup (is_active)
+			KEY active_lookup (is_active),
+			KEY target_lookup (target_type, target_value)
+		) {$charset_collate};";
+
+		// ---------------------------------------------------------------
+		// 7) Role Lifecycle: a time-limited role assignment. Separate from the
+		//    Rule Builder on purpose: a RULE answers "when is this rule active",
+		//    an ASSIGNMENT answers "how long does this user keep this role".
+		//
+		//    previous_roles_json is the user's complete role set at grant time.
+		//    It is only used by the opt-in "restore previous roles" expiration
+		//    behavior, and even then only when the role set has not been changed
+		//    by anyone else since the grant (see
+		//    RoleLifecycleService::apply_expiration()).
+		// ---------------------------------------------------------------
+		$table = self::table( 'role_lifecycles' );
+		$sql[] = "CREATE TABLE {$table} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			user_id BIGINT UNSIGNED NOT NULL,
+			role_key VARCHAR(191) NOT NULL,
+			status VARCHAR(20) NOT NULL DEFAULT 'active',
+			expires_at DATETIME NOT NULL,
+			previous_roles_json LONGTEXT DEFAULT NULL,
+			granted_by BIGINT UNSIGNED DEFAULT NULL,
+			granted_at DATETIME NOT NULL,
+			renewal_count INT NOT NULL DEFAULT 0,
+			last_event_at DATETIME DEFAULT NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY user_lookup (user_id, status),
+			KEY expiry_lookup (status, expires_at),
+			KEY role_lookup (role_key)
+		) {$charset_collate};";
+
+		// ---------------------------------------------------------------
+		// 8) Role Lifecycle events: assignment, renewal, expiration,
+		//    restoration and cancellation history. Append-only.
+		// ---------------------------------------------------------------
+		$table = self::table( 'role_lifecycle_events' );
+		$sql[] = "CREATE TABLE {$table} (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			lifecycle_id BIGINT UNSIGNED NOT NULL,
+			user_id BIGINT UNSIGNED NOT NULL,
+			role_key VARCHAR(191) NOT NULL,
+			event_type VARCHAR(20) NOT NULL,
+			detail TEXT DEFAULT NULL,
+			actor_id BIGINT UNSIGNED DEFAULT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY lifecycle_lookup (lifecycle_id, created_at),
+			KEY type_lookup (event_type)
 		) {$charset_collate};";
 
 		// In-place upgrades for populated tables, run BEFORE dbDelta and

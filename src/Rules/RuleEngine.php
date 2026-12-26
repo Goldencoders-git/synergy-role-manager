@@ -87,6 +87,14 @@ class RuleEngine {
 			return $caps;
 		}
 
+		// SRM-1115-008: administrators are exempt from capability rules. An
+		// unscoped deny/allow rule on a common capability (edit_posts,
+		// publish_posts, ...) must never lock an administrator out; role
+		// scopes that name administrator are rejected at validation time.
+		if ( self::is_administrator( $user_id ) ) {
+			return $caps;
+		}
+
 		$rules = self::get_rules_for( $cap, $caps );
 
 		if ( empty( $rules ) ) {
@@ -115,7 +123,11 @@ class RuleEngine {
 
 			$matched = self::evaluate_rule( $rule, $user_id, $args );
 
-			if ( 'deny' === $rule['rule_action'] && $matched ) {
+			// v1.1.6: redirect and message are RESTRICTING actions too. A
+			// capability rule with either action withholds the capability
+			// exactly like deny; the redirect/message itself is rendered by
+			// ContentAccessService for content rules.
+			if ( in_array( (string) $rule['rule_action'], array( 'deny', 'redirect', 'message' ), true ) && $matched ) {
 				return array( 'do_not_allow' );
 			}
 
@@ -125,6 +137,22 @@ class RuleEngine {
 		}
 
 		return $caps;
+	}
+
+	/**
+	 * Whether the user is an administrator (role or multisite super admin).
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool
+	 */
+	private static function is_administrator( int $user_id ): bool {
+		if ( $user_id <= 0 ) {
+			return false;
+		}
+		if ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) {
+			return true;
+		}
+		return self::user_has_role( $user_id, 'administrator' );
 	}
 
 	/**
@@ -182,7 +210,7 @@ class RuleEngine {
 			// condition describes, matching the condition result directly.
 			// Inverting there produced F-1: listed clients were denied and
 			// unlisted clients were granted.
-			if ( self::is_ip_gate_condition( $condition ) && 'deny' === $rule['rule_action'] ) {
+			if ( self::is_ip_gate_condition( $condition ) && in_array( (string) $rule['rule_action'], array( 'deny', 'redirect', 'message' ), true ) ) {
 				$match = ! $match;
 			}
 

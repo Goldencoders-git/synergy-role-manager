@@ -16,6 +16,17 @@ const matrixModel = {
 		state.capabilities = payload.capabilities;
 		state.grid = payload.grid;
 		state.attribution = payload.attribution;
+		// SRM-1115-016: a refresh (including the post-save refetch) must not
+		// overwrite local edits that are still pending — e.g. toggles made
+		// while a bulk save was in flight. Re-apply every remaining pending
+		// change on top of the authoritative grid.
+		Object.values(state.pendingChanges || {}).forEach((change) => {
+			const role = change.role;
+			if (!state.grid[role] || Array.isArray(state.grid[role])) {
+				state.grid[role] = {};
+			}
+			state.grid[role][change.capability] = change.granted;
+		});
 	}),
 	setLoading: action((state, payload) => {
 		state.loading = payload;
@@ -48,6 +59,11 @@ const matrixModel = {
 	}),
 
 	discardChanges: action((state) => {
+		// SRM-1115-016: discarding while a save is in flight would race the
+		// submitted snapshot and could drop edits made during the save.
+		if (state.saving) {
+			return;
+		}
 		state.pendingChanges = {};
 		// Note: grid values already mutated optimistically will be restored
 		// by the next fetchMatrix() call from the component.
@@ -55,6 +71,22 @@ const matrixModel = {
 
 	clearPendingChanges: action((state) => {
 		state.pendingChanges = {};
+	}),
+
+	// SRM-1115-016: after a bulk save completes, clear only the entries that
+	// were actually submitted and have not been superseded by a newer local
+	// toggle while the request was in flight. A key toggled again during the
+	// save stays pending (and visible after the refetch overlays it).
+	resolvePendingChanges: action((state, submitted) => {
+		const remaining = {};
+		Object.entries(state.pendingChanges || {}).forEach(([key, change]) => {
+			const sent = submitted ? submitted[key] : undefined;
+			const unchanged = sent && sent.granted === change.granted;
+			if (!unchanged) {
+				remaining[key] = change;
+			}
+		});
+		state.pendingChanges = remaining;
 	}),
 
 	fetchMatrix: thunk(async (actions) => {
@@ -72,7 +104,13 @@ const matrixModel = {
 
 	saveBulkChanges: thunk(async (actions, _, { getState }) => {
 		const { pendingChanges } = getState();
-		const changes = Object.values(pendingChanges);
+		// Snapshot the submitted set so newer toggles made while the request
+		// is in flight are not discarded when it resolves.
+		const submitted = {};
+		Object.entries(pendingChanges).forEach(([key, change]) => {
+			submitted[key] = { ...change };
+		});
+		const changes = Object.values(submitted);
 
 		if (changes.length === 0) {
 			return { applied: 0 };
@@ -81,7 +119,7 @@ const matrixModel = {
 		actions.setSaving(true);
 		try {
 			const result = await matrixApi.bulkUpdate(changes);
-			actions.clearPendingChanges();
+			actions.resolvePendingChanges(submitted);
 			await actions.fetchMatrix();
 			return result;
 		} finally {

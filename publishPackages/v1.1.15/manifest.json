@@ -1,0 +1,9 @@
+{
+    "plugin": "synergy-role-manager",
+    "version": "1.1.15",
+    "created_utc": "2026-12-10T23:30:00Z",
+    "archive": "synergy-role-manager-1.1.15.zip",
+    "archive_size": 1834352,
+    "sha256": "A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0",
+    "note": "Re-created after adding assets/css/admin-notices.css, which publish.ps1 does not stage."
+}

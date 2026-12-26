@@ -17,6 +17,7 @@ namespace SynergyRoleManager\Rest;
 
 use SynergyRoleManager\Core\Database;
 use SynergyRoleManager\Core\InputValidator;
+use SynergyRoleManager\Licensing\LicenseManager;
 use SynergyRoleManager\Rules\RuleRepository;
 use SynergyRoleManager\Tracking\AttributionResolver;
 use SynergyRoleManager\Tracking\CoreBaselineReference;
@@ -84,6 +85,14 @@ class AttributionController {
 	}
 
 	public static function list_attribution( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		// AUD-18: a GET is READ-ONLY. This handler used to call
 		// Database::ensure_schema(), AttributionResolver::maybe_populate_empty_table()
 		// and AttributionResolver::ensure_coverage() — three writers behind a
@@ -111,6 +120,14 @@ class AttributionController {
 	}
 
 	public static function reconcile( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		// Never announce "reconciled" for storage that is not there.
 		if ( ! Database::ensure_schema() ) {
 			return new WP_Error(
@@ -135,6 +152,14 @@ class AttributionController {
 	}
 
 	public static function list_baseline( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		// AUD-18: no ensure_schema() here — a GET must not repair storage.
 		// An unavailable table is reported truthfully (null → 503) instead.
 		$rows = CoreBaselineReference::get_all_baseline_entries();
@@ -151,6 +176,14 @@ class AttributionController {
 	}
 
 	public static function add_baseline_entry( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$item_type = $request->get_param( 'item_type' );
 		$item_key  = $request->get_param( 'item_key' );
 		$role_key  = $request->get_param( 'role_key' );
@@ -262,6 +295,14 @@ class AttributionController {
 	}
 
 	public static function override_baseline_entry( WP_REST_Request $request ) {
+		if ( ! LicenseManager::is_active() ) {
+			return new WP_Error(
+				'arm_license_required',
+				__( 'This feature requires an active RTL license.', 'synergy-role-manager' ),
+				array( 'status' => 403 )
+			);
+		}
+
 		$id = (int) $request->get_param( 'id' );
 
 		// AUD-03: strict boolean for the override assertion as well.

@@ -1,0 +1,133 @@
+/**
+ * WordPress administration notices on this plugin's own screen.
+ *
+ * THE CAUSE THIS FIXES
+ * --------------------
+ * The plugin's navigation is a viewport-fixed sidebar, 250px wide, that starts
+ * under the WordPress admin bar. WordPress prints its notices (and this
+ * plugin's license notice) at the top of #wpbody-content, ABOVE the React
+ * application. The sidebar therefore painted over the inline-start part of
+ * every notice, hiding text, icons and the dismiss button. The notices also
+ * pushed the plugin's AppBar and primary content down; at narrow/zoomed
+ * viewports three live notices could consume most of the first viewport.
+ *
+ * THE FIX
+ * -------
+ * Keep the notices in the WordPress admin column and reserve the sidebar's
+ * width for them. `margin-inline-start` is logical, so it resolves to the left
+ * in an LTR admin and to the right in an RTL admin - the same side the sidebar
+ * is docked on, without a second rule. The extra 20px matches #wpbody-content's
+ * own gutter so the notice aligns with the page content.
+ *
+ * On this plugin's screen AdminMenu wraps all admin notices in one bounded
+ * region (`.arm-admin-notices`) that scrolls when its content is taller than
+ * the viewport budget. Every notice remains rendered, readable and
+ * dismissible; nothing is hidden or removed. The direct-child notice rules
+ * below stay as a fallback if a screen ever renders a notice outside that
+ * wrapper.
+ *
+ * The band is only reserved on this plugin's screen (body class), at widths
+ * where the permanent sidebar exists. Narrow screens hide the sidebar, so the
+ * notices keep their normal full width there. Nothing outside the plugin's
+ * screen is touched.
+ */
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice,
+body.toplevel_page_synergy-role-manager #wpbody-content > .updated,
+body.toplevel_page_synergy-role-manager #wpbody-content > .error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .update-nag,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-warning,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-success,
+body.toplevel_page_synergy-role-manager #wpbody-content > .notice-info {
+	box-sizing: border-box;
+	margin-inline-start: 270px;
+	margin-inline-end: 20px;
+	max-height: 6rem;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	/* Above the fixed sidebar (z-index/appBar - 1 = 1099): even in a browser
+	   state this stylesheet did not anticipate, a notice is never covered. */
+	position: relative;
+	z-index: 1100;
+}
+
+/* WordPress sometimes prints a settings error / notice inside .wrap. */
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .notice,
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .updated,
+body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .error {
+	box-sizing: border-box;
+	margin-inline-start: 270px;
+	margin-inline-end: 20px;
+	position: relative;
+	z-index: 1100;
+}
+
+/*
+ * Bounded notices region on the plugin screen. The region is a labelled,
+ * keyboard-focusable scroll container; its height leaves the plugin AppBar
+ * and primary content visible at every viewport/zoom. Notices keep their
+ * native markup, dismiss buttons and plugin behaviour - only the wrapper and
+ * its layout are owned here.
+ */
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices {
+	box-sizing: border-box;
+	margin-block: 0.5rem;
+	margin-inline-start: 270px;
+	margin-inline-end: 20px;
+	max-height: clamp(5rem, 18vh, 9rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	position: relative;
+	z-index: 1100;
+}
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices:empty {
+	display: none;
+}
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices:focus-visible {
+	outline: 2px solid #0f766e;
+	outline-offset: 2px;
+}
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .updated,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .update-nag,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice-error,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice-warning,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice-success,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice-info {
+	box-sizing: border-box;
+	margin-block: 0 8px;
+	margin-inline: 0;
+	max-height: none;
+	overflow: visible;
+	position: relative;
+	z-index: auto;
+}
+
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .notice:last-child,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .updated:last-child,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .error:last-child,
+body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices > .update-nag:last-child {
+	margin-block-end: 0;
+}
+
+/* The permanent sidebar only exists from WordPress' medium breakpoint up. */
+@media screen and (max-width: 899.98px) {
+	body.toplevel_page_synergy-role-manager #wpbody-content > .notice,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .updated,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .error,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .update-nag,
+	body.toplevel_page_synergy-role-manager #wpbody-content .wrap > .notice,
+	body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices {
+		margin-inline-start: 10px;
+		margin-inline-end: 10px;
+	}
+
+	body.toplevel_page_synergy-role-manager #wpbody-content > .arm-admin-notices {
+		max-height: clamp(4rem, 14vh, 6rem);
+	}
+}

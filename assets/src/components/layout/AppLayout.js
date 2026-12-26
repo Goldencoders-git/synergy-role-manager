@@ -21,12 +21,17 @@ import {
 	Rule as RulesIcon,
 	Settings as SettingsIcon,
 	MenuBookOutlined as GuideIcon,
+	Schedule as LifecycleIcon,
+	Search as InspectorIcon,
+	Science as SimulatorIcon,
 	Menu as MenuIcon,
 	Shield as ShieldIcon,
+	LockOutlined as LockIcon,
 } from '@mui/icons-material';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { readLicenseState } from '../../licensing';
 import useWpAdminChrome, {
 	ADMIN_BAR_OFFSET_VAR,
 	APP_BAR_ID,
@@ -42,6 +47,9 @@ import AuditPage from '../../pages/AuditPage';
 import RulesPage from '../../pages/RulesPage';
 import SettingsPage from '../../pages/SettingsPage';
 import UserGuidePage from '../../pages/UserGuidePage';
+import LifecyclePage from '../../pages/LifecyclePage';
+import InspectorPage from '../../pages/InspectorPage';
+import SimulatorPage from '../../pages/SimulatorPage';
 
 const DRAWER_WIDTH = 250;
 
@@ -55,9 +63,19 @@ const navItems = [
 	{ path: '/', labelKey: 'nav.dashboard', icon: DashboardIcon },
 	{ path: '/matrix', labelKey: 'nav.matrix', icon: MatrixIcon },
 	{ path: '/roles', labelKey: 'nav.roles', icon: RolesIcon },
-	{ path: '/attribution', labelKey: 'nav.attribution', icon: AttributionIcon },
-	{ path: '/audit', labelKey: 'nav.audit', icon: AuditIcon },
-	{ path: '/rules', labelKey: 'nav.rules', icon: RulesIcon },
+	// Time-limited assignments are a core capability, not a rule and not a
+	// License-Protected screen.
+	{ path: '/lifecycle', labelKey: 'nav.lifecycle', icon: LifecycleIcon },
+	// `pro: true` marks License-Protected screens: the entry stays visible
+	// (so the feature is discoverable) and gains a lock indicator instead of
+	// disappearing, because a vanished menu entry tells the operator nothing.
+	{ path: '/attribution', labelKey: 'nav.attribution', icon: AttributionIcon, pro: true },
+	{ path: '/audit', labelKey: 'nav.audit', icon: AuditIcon, pro: true },
+	{ path: '/inspector', labelKey: 'nav.inspector', icon: InspectorIcon },
+	// The simulator reuses the inspector's diagnostics but adds hypothetical
+	// inputs. It is a planning aid, not a License-Protected screen.
+	{ path: '/simulator', labelKey: 'nav.simulator', icon: SimulatorIcon },
+	{ path: '/rules', labelKey: 'nav.rules', icon: RulesIcon, pro: true },
 	{ path: '/settings', labelKey: 'nav.settings', icon: SettingsIcon },
 	// The user guide sits last: it documents the pages above it and is only
 	// consulted when someone needs help with them.
@@ -66,6 +84,7 @@ const navItems = [
 
 export default function AppLayout() {
 	const { t } = useTranslation();
+	const { active: licenseActive } = readLicenseState();
 	// Language and direction are WordPress' (see contexts/wpLocale.js). There is
 	// no plugin-side language switch: WordPress' admin language decides both
 	// the copy and the physical side every element is placed on.
@@ -94,7 +113,7 @@ export default function AppLayout() {
 			</Toolbar>
 			<Divider sx={{ borderColor: 'rgba(255,255,255,0.08)' }} />
 			<List sx={{ flexGrow: 1, px: 1, py: 1.5 }}>
-				{navItems.map(({ path, labelKey, icon: Icon }) => {
+				{navItems.map(({ path, labelKey, icon: Icon, pro }) => {
 					const selected = location.pathname === path;
 					return (
 						<ListItemButton
@@ -123,6 +142,14 @@ export default function AppLayout() {
 								primary={t(labelKey)}
 								primaryTypographyProps={{ fontSize: 14, fontWeight: selected ? 700 : 500 }}
 							/>
+							{pro && !licenseActive ? (
+								<LockIcon
+									fontSize="small"
+									sx={{ ml: 'auto', opacity: 0.75 }}
+									aria-label={t('license.lockedTitle')}
+									data-testid={`nav-lock-${path.replace(/\//g, '') || 'home'}`}
+								/>
+							) : null}
 						</ListItemButton>
 					);
 				})}
@@ -248,6 +275,16 @@ export default function AppLayout() {
 
 			<Drawer
 				variant="permanent"
+				// F-22-R2: state the physical anchor explicitly so MUI emits only
+				// that edge's inset (paperAnchorRight in RTL -> `right`, `left:auto`;
+				// paperAnchorLeft in LTR -> `left`, `right:auto`). Without it the
+				// default paperAnchorLeft keeps `left:0` while the sx rule sets the
+				// logical `insetInlineStart` (which maps to `right` in RTL), leaving
+				// an over-constrained fixed box that Firefox resolves to the left
+				// edge once the inset changes after a modal's scroll lock is
+				// released. The drawer side is physical, derived from WordPress'
+				// direction, exactly like the temporary drawer above.
+				anchor={drawerSide}
 				sx={{
 					display: { xs: 'none', md: 'block' },
 					flexShrink: 0,
@@ -343,6 +380,9 @@ export default function AppLayout() {
 						<Route path="/" element={<DashboardPage />} />
 						<Route path="/matrix" element={<MatrixPage />} />
 						<Route path="/roles" element={<RolesPage />} />
+						<Route path="/lifecycle" element={<LifecyclePage />} />
+						<Route path="/inspector" element={<InspectorPage />} />
+						<Route path="/simulator" element={<SimulatorPage />} />
 						<Route path="/attribution" element={<AttributionPage />} />
 						<Route path="/audit" element={<AuditPage />} />
 						<Route path="/rules" element={<RulesPage />} />

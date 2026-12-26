@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v2 or later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Advanced Role Manager 1.1.14\n"
+"Project-Id-Version: Advanced Role Manager 1.1.15\n"
 "Report-Msgid-Bugs-To: https://www.helpcompany.ir\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -274,4 +274,28 @@ msgstr ""
 
 #: includes\Audit\RollbackService.php:99
 msgid "حذف نقش پس از بازگردانی تأیید نشد؛ نقش همچنان موجود است."
+msgstr ""
+
+#. License-Protected Features: REST refusal (HTTP 403 arm_license_required).
+#: src\Rest\AttributionController.php:89 src\Rest\AuditController.php:61
+#: src\Rest\RulesController.php:108
+msgid "This feature requires an active RTL license."
+msgstr ""
+
+#: src\Audit\RollbackService.php:39
+msgid "Rolling back changes requires an active RTL license."
+msgstr ""
+
+#. Admin notice: authentic license artifact, license not activated.
+#: src\Admin\AdminMenu.php:66
+msgid ""
+"The RTL license is inactive. License-protected features are unavailable; "
+"your data has not been removed."
+msgstr ""
+
+#. Admin notice: missing/damaged artifact or failed verification.
+#: src\Admin\AdminMenu.php:65
+msgid ""
+"The RTL license file could not be verified. License-protected features are "
+"unavailable; your data has not been removed."
 msgstr ""

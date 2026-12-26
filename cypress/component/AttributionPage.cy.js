@@ -1,6 +1,7 @@
 import React from 'react';
 import { SnackbarProvider } from 'notistack';
 import AttributionPage from '../../assets/src/pages/AttributionPage';
+import i18n from '../../assets/src/i18n';
 import { withProviders, buildTestStore } from './support/withProviders';
 
 /**
@@ -147,8 +148,7 @@ describe('<AttributionPage /> — storage states', () => {
 		cy.get('.MuiSnackbar-root, [role="alert"]').should('contain', 'بازسازی منشأ ممکن نیست');
 	});
 
-	it('renders the baseline override dialog with an accessible is-core switch (MUI 7 slotProps)', () => {
-		// Regression for the MUI 7 switch defect: `inputProps` on a MUI
+	it('renders the baseline override dialog with an accessible is-core switch (MUI 7 slotProps)', () => {		// Regression for the MUI 7 switch defect: `inputProps` on a MUI
 		// Switch is silently dropped (overwritten by SwitchBase internals),
 		// so the data-testid must travel through slotProps.input. If this
 		// selector is missing again, the fix has regressed.
@@ -185,5 +185,111 @@ describe('<AttributionPage /> — storage states', () => {
 			.should('be.checked')
 			.uncheck({ force: true })
 			.should('not.be.checked');
+	});
+});
+
+describe('<AttributionPage /> - Add entry dialog presentation (F-14)', () => {
+	beforeEach(() => {
+		cy.intercept('GET', ATTRIBUTION_URL, { statusCode: 200, body: [] }).as('emptyResolved');
+		cy.intercept('GET', BASELINE_URL, { statusCode: 200, body: [] }).as('emptyBaseline');
+	});
+
+	function openAddDialog() {
+		mountAttributionPage();
+		cy.wait('@emptyResolved');
+		cy.wait('@emptyBaseline');
+		cy.get('[data-testid="attribution-tab-baseline"]').should('be.visible').click();
+		cy.get('[data-testid="add-baseline-entry-button"]').should('be.visible').click();
+		cy.get('[data-testid="add-baseline-entry-dialog"]').should('be.visible');
+	}
+
+	function itemTypeSelect() {
+		return cy
+			.get('[data-testid="add-baseline-entry-item-type"]')
+			.parents('.MuiFormControl-root')
+			.find('.MuiSelect-select');
+	}
+
+	it('shows localized item-type labels and visible outlined legends', () => {
+		openAddDialog();
+
+		itemTypeSelect().should('have.text', i18n.t('attribution.itemTypes.role'));
+		itemTypeSelect().should('not.have.text', 'role');
+
+		itemTypeSelect().click();
+		cy.contains('[role="option"]', i18n.t('attribution.itemTypes.capability')).click();
+		itemTypeSelect().should('have.text', i18n.t('attribution.itemTypes.capability'));
+		itemTypeSelect().should('not.have.text', 'capability');
+
+		// The capability state adds the related-role field; every outlined
+		// field must expose a visible, notched legend instead of the hidden
+		// zero-width legend reported by the audit.
+		cy.get('[data-testid="add-baseline-entry-role-key"]').should('exist');
+		cy.get('[data-testid="add-baseline-entry-dialog"] fieldset legend').should(($legends) => {
+			expect($legends.length).to.be.at.least(4);
+			$legends.each((_, legend) => {
+				const rect = legend.getBoundingClientRect();
+				const style = window.getComputedStyle(legend);
+				const spanStyle = window.getComputedStyle(legend.querySelector('span'));
+				// MUI hides the legend shell by design and reveals the inner
+				// span; the notch itself is open only when max-width is not the
+				// collapsed 0.01px value used for unshrunk labels.
+				expect(rect.width, 'legend width').to.be.greaterThan(0);
+				expect(style.maxWidth, 'legend notch max-width').not.to.eq('0.01px');
+				expect(spanStyle.visibility, 'legend label visibility').to.eq('visible');
+			});
+		});
+		cy.get('[data-testid="add-baseline-entry-dialog"] .MuiInputLabel-root').should(($labels) => {
+			expect($labels.length).to.be.at.least(4);
+			$labels.each((_, label) => {
+				expect(label.className).to.contain('MuiInputLabel-shrink');
+			});
+		});
+	});
+
+	it('keeps the pristine source helper neutral, shows an error after blur, and fits narrow viewports', () => {
+		cy.viewport(360, 800);
+		openAddDialog();
+
+		const source = () => cy.get('[data-testid="add-baseline-entry-source-input"]');
+		const sourceControl = () => source().parents('.MuiFormControl-root');
+		const sourceInputRoot = () => sourceControl().find('.MuiOutlinedInput-root');
+
+		// Pristine: the disclosure hint is visible but the field is not styled
+		// as an error before the user interacted with it.
+		sourceInputRoot().should('not.have.class', 'Mui-error');
+		source().should('not.have.attr', 'aria-invalid', 'true');
+		sourceControl()
+			.find('.MuiFormHelperText-root')
+			.should('be.visible')
+			.and('not.have.class', 'Mui-error')
+			.and('contain', i18n.t('attribution.overrideSourceNonCoreHint'));
+
+		source().focus().blur();
+		sourceInputRoot().should('have.class', 'Mui-error');
+		source().should('have.attr', 'aria-invalid', 'true');
+		sourceControl().find('.MuiFormHelperText-root').should('have.class', 'Mui-error');
+
+		source().type('plugin:test');
+		sourceInputRoot().should('not.have.class', 'Mui-error');
+		sourceControl().find('.MuiFormHelperText-root').should('not.have.class', 'Mui-error');
+
+		// Dialog stays inside the narrow viewport; no action button is clipped.
+		cy.get('[data-testid="add-baseline-entry-dialog"] .MuiDialog-paper').should(($paper) => {
+			const rect = $paper[0].getBoundingClientRect();
+			expect(rect.left).to.be.at.least(-0.5);
+			expect(rect.right).to.be.at.most(window.innerWidth + 0.5);
+			expect(rect.top).to.be.at.least(-0.5);
+			expect(rect.bottom).to.be.at.most(window.innerHeight + 0.5);
+		});
+		cy.get('[data-testid="add-baseline-entry-dialog"] .MuiDialogActions-root button').should(($buttons) => {
+			expect($buttons.length).to.eq(2);
+			$buttons.each((_, button) => {
+				const rect = button.getBoundingClientRect();
+				expect(rect.left).to.be.at.least(-0.5);
+				expect(rect.right).to.be.at.most(window.innerWidth + 0.5);
+				expect(rect.bottom).to.be.at.most(window.innerHeight + 0.5);
+			});
+		});
 	});
 });

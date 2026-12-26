@@ -218,4 +218,30 @@ class AttributionSeedTest extends TestCase {
 		$this->assertCount( 5, $this->attributions(), 'Reactivation self-heals the empty attribution table.' );
 		$this->assertCount( 5, $GLOBALS['arm_test_baseline_db'], 'Baseline is not recaptured on reactivation.' );
 	}
+
+	/**
+	 * SRM-1115-024: when schema verification fails, activation must skip
+	 * reconciliation even if other tables (source_attribution) exist.
+	 */
+	public function test_activator_skips_reconciliation_when_schema_fails(): void {
+		$this->seed_roles_only();
+		$GLOBALS['arm_test_baseline_db'] = array(
+			array( 'id' => 1, 'item_type' => 'role', 'item_key' => 'editor', 'role_key' => null, 'is_core' => 1 ),
+			array( 'id' => 2, 'item_type' => 'role', 'item_key' => 'subscriber', 'role_key' => null, 'is_core' => 1 ),
+		);
+
+		// Unset one required table and make dbDelta claim it was created
+		// without creating it (verified schema check therefore fails), while
+		// source_attribution remains modeled and writable.
+		unset( $GLOBALS['arm_test_existing_tables']['backtrace_log'] );
+		$GLOBALS['arm_test_dbdelta_fail'] = array( 'backtrace_log' );
+
+		Activator::activate();
+
+		$this->assertCount( 0, $this->attributions(), 'Reconciliation must be skipped on a failed schema check.' );
+		$this->assertFalse(
+			\get_option( \SynergyRoleManager\Core\Database::DB_VERSION_OPTION ),
+			'The schema version must not advance after a failed schema check.'
+		);
+	}
 }

@@ -27,3 +27,21 @@ Cypress.Commands.add('mountWithI18n', (component, options = {}) => {
 Cypress.Commands.overwrite('mount', (originalFn, component, options) => {
     return cy.mountWithI18n(component, options)
 })
+
+// v1.1.15 licensing: License-Protected screens are locked unless the server
+// publishes an active license (fail-closed reader in assets/src/licensing.js).
+// Component specs that are not ABOUT licensing should not have to restate
+// that, so publish an active license by default. A licensing spec overrides
+// ARM_CONFIG in its own hook, which runs after this one.
+beforeEach(() => {
+    cy.window().then((win) => {
+        win.ARM_CONFIG = Object.assign({}, win.ARM_CONFIG, {
+            licenseActive: true,
+            licenseStatus: 'active',
+        });
+        // The nested object survives on a reused window and takes precedence
+        // in the reader, so a licensing test that set it must not leak into
+        // the next test.
+        delete win.ARM_CONFIG.license;
+    });
+});

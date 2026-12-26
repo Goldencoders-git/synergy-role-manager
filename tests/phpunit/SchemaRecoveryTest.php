@@ -84,9 +84,8 @@ class SchemaRecoveryTest extends TestCase {
 		// The exact reported state: version claims current, both tables gone.
 		$this->seed_incident();
 		$GLOBALS['arm_test_is_admin'] = true;
-		$this->assertSame(
-			array( 'core_baseline', 'source_attribution' ),
-			Database::missing_tables(),
+				$this->assertSame( array( 'core_baseline', 'source_attribution' ),
+			Database::missing_tables( array( 'core_baseline', 'source_attribution' ) ),
 			'Precondition: the two tracking tables are missing despite a current arm_db_version.'
 		);
 
@@ -133,7 +132,7 @@ class SchemaRecoveryTest extends TestCase {
 
 		$this->assertTrue( Database::create_tables(), 'Fresh creation must pass post-execution verification.' );
 		$this->assertSame( array(), Database::schema_health() );
-		$this->assertSame( 6, test_dbdelta_journal_count(), 'Exactly the six required CREATE statements were executed.' );
+		$this->assertSame( 8, test_dbdelta_journal_count(), 'Exactly the eight required CREATE statements were executed.' );
 		$this->assertSame( array_keys( Database::REQUIRED_COLUMNS ), $this->registry() );
 	}
 
@@ -145,7 +144,7 @@ class SchemaRecoveryTest extends TestCase {
 		$this->hide_tables( array( 'core_baseline', 'source_attribution' ) );
 
 		$this->assertFalse( Database::create_tables(), 'Success is claimed from the verified post-state, not from the dbDelta receipt.' );
-		$this->assertSame( 6, test_dbdelta_journal_count(), 'All statements executed; the failure was detected afterwards.' );
+		$this->assertSame( 8, test_dbdelta_journal_count(), 'All statements executed; the failure was detected afterwards.' );
 		$this->assertSame(
 			array( 'missing_table:core_baseline', 'missing_table:source_attribution' ),
 			Database::schema_health()
@@ -497,5 +496,167 @@ class SchemaRecoveryTest extends TestCase {
 		// for the inert drifted '1.2.0' lives in the DB_VERSION docblock.
 		$this->assertSame( Database::DB_VERSION, get_option( Database::DB_VERSION_OPTION ) );
 		$this->assertFalse( get_option( Database::SCHEMA_ERROR_OPTION ), 'The verified repair clears the diagnostic record.' );
+	}
+
+	/**
+	 * SRM-1115-003: a legacy identity table missing role_key must not block
+	 * the upgrade. The migration reads the missing column as NULL during the
+	 * read-only scan, adds it additively, hashes existing rows and completes
+	 * verification so arm_db_version advances.
+	 */
+	public function test_identity_migration_handles_missing_role_key(): void {
+		test_set_existing_tables( array_keys( Database::REQUIRED_COLUMNS ) );
+		$GLOBALS['arm_test_table_columns'] = array(
+			'source_attribution' => array( 'id', 'item_type', 'item_key', 'source_type', 'confidence', 'resolved_by_layer', 'is_manually_overridden', 'last_resolved_at' ),
+		);
+		$GLOBALS['arm_test_attribution_db'] = array(
+			array( 'id' => 31, 'item_type' => 'role', 'item_key' => 'editor', 'source_type' => 'core', 'confidence' => 'medium', 'resolved_by_layer' => 'layer3_baseline', 'is_manually_overridden' => 0, 'last_resolved_at' => '2026-01-01 00:00:00' ),
+			array( 'id' => 32, 'item_type' => 'capability', 'item_key' => 'read', 'source_type' => 'core', 'confidence' => 'medium', 'resolved_by_layer' => 'layer3_baseline', 'is_manually_overridden' => 0, 'last_resolved_at' => '2026-01-01 00:00:00' ),
+		);
+		update_option( Database::DB_VERSION_OPTION, '1.1.0' );
+
+		$this->assertTrue( Database::ensure_schema(), 'Missing role_key must be repaired, not abort the migration.' );
+		$this->assertContains( 'role_key', $GLOBALS['arm_test_table_columns']['source_attribution'] );
+		$this->assertContains( 'item_hash', $GLOBALS['arm_test_table_columns']['source_attribution'] );
+		$this->assertCount( 2, $GLOBALS['arm_test_attribution_db'], 'Existing rows survive.' );
+		$this->assertSame( 'editor', $GLOBALS['arm_test_attribution_db'][0]['item_key'] );
+		$this->assertSame( Database::DB_VERSION, get_option( Database::DB_VERSION_OPTION ) );
+		$this->assertEmpty( Database::schema_health() );
+	}
+
+	/**
+	 * SRM-1115-003: a legacy audit_log missing object_key must not block the
+	 * upgrade. The column is added additively and its prefix lookup index is
+	 * rebuilt; existing audit records remain untouched.
+	 */
+	public function test_audit_migration_handles_missing_object_key(): void {
+		test_set_existing_tables( array_keys( Database::REQUIRED_COLUMNS ) );
+		$GLOBALS['arm_test_table_columns'] = array(
+			'audit_log' => array( 'id', 'action_type', 'object_type', 'before_state', 'after_state', 'created_at' ),
+		);
+		$GLOBALS['arm_test_audit_db'] = array(
+			array( 'id' => 1, 'action_type' => 'add_capability', 'object_type' => 'capability', 'before_state' => '{}', 'after_state' => '{}', 'created_at' => '2026-01-01 00:00:00' ),
+		);
+		update_option( Database::DB_VERSION_OPTION, '1.1.0' );
+
+		$this->assertTrue( Database::ensure_schema(), 'Missing object_key must be repaired, not abort the migration.' );
+		$columns = $GLOBALS['arm_test_table_columns']['audit_log'];
+		$names = array_map( static function ( $c ) { return is_array( $c ) ? ( $c['Field'] ?? '' ) : $c; }, $columns );
+		$this->assertContains( 'object_key', $names );
+		$this->assertArrayHasKey( 'object_lookup', $GLOBALS['arm_test_indexes']['audit_log'] ?? array() );
+		$this->assertCount( 1, $GLOBALS['arm_test_audit_db'], 'Existing audit rows survive.' );
+		$this->assertSame( Database::DB_VERSION, get_option( Database::DB_VERSION_OPTION ) );
+	}
+
+	/**
+	 * SRM-1115-003: when the widening ALTER fails after object_lookup was
+	 * dropped, the migration restores the index and does not advance the
+	 * schema version.
+	 */
+	public function test_failed_object_key_widening_restores_lookup_index(): void {
+		test_default_existing_tables();
+		update_option( Database::DB_VERSION_OPTION, '1.1.0' );
+
+		$modeled = array();
+		foreach ( Database::REQUIRED_COLUMNS['audit_log'] as $column ) {
+			$modeled[] = 'object_key' === $column
+				? array( 'Field' => 'object_key', 'Type' => 'varchar(191)' )
+				: array( 'Field' => $column );
+		}
+		$GLOBALS['arm_test_table_columns']['audit_log'] = $modeled;
+		$GLOBALS['arm_test_indexes']['audit_log']['object_lookup'] = array(
+			'columns'  => array( 'object_type', 'object_key' ),
+			'prefixes' => array( null, null ),
+			'unique'   => false,
+		);
+		$GLOBALS['arm_test_audit_widen_fail'] = true;
+
+		$this->assertFalse( Database::create_tables(), 'Failed widening must fail the migration.' );
+
+		$sql = implode( "\n", (array) $GLOBALS['arm_test_queries'] );
+		$this->assertStringContainsString( 'DROP INDEX object_lookup', $sql );
+		$this->assertStringContainsString( 'MODIFY object_key VARCHAR(' . Database::AUDIT_OBJECT_KEY_LENGTH . ')', $sql );
+		$this->assertArrayHasKey(
+			'object_lookup',
+			$GLOBALS['arm_test_indexes']['audit_log'] ?? array(),
+			'A failed widening must restore the dropped lookup index.'
+		);
+		$record = get_option( Database::SCHEMA_ERROR_OPTION );
+		$this->assertIsArray( $record );
+		$this->assertSame( 'audit_object_key_widen_failed', $record['context'] );
+	}
+
+	/**
+	 * SRM-1115-003: schema_health() must not query item_hash when the column
+	 * is missing; it reports the missing column without issuing a SQL error.
+	 */
+	public function test_schema_health_is_missing_hash_column_safe(): void {
+		test_default_existing_tables();
+		$GLOBALS['arm_test_table_columns']['source_attribution'] = array( 'id', 'item_type', 'item_key', 'role_key' );
+
+		$health = Database::schema_health();
+		$missing = array_values( array_filter( $health, static function ( $d ) {
+			return false !== strpos( (string) $d, 'missing_columns:source_attribution:' );
+		} ) );
+		$this->assertNotEmpty( $missing );
+		$this->assertStringContainsString( 'item_hash', $missing[0] );
+		$this->assertNotContains( 'empty_hashes:source_attribution', $health );
+	}
+
+	/**
+	 * SRM-1115-003: the identity migration processes populated tables in
+	 * bounded keyset batches (no full-table SELECT *) and remains idempotent.
+	 */
+	public function test_identity_migration_batches_large_populated_tables(): void {
+		test_default_existing_tables();
+		$GLOBALS['arm_test_table_columns'] = array(
+			'source_attribution' => array( 'id', 'item_type', 'item_key', 'role_key', 'source_type', 'confidence', 'resolved_by_layer', 'is_manually_overridden', 'last_resolved_at' ),
+		);
+		$rows = array();
+		for ( $i = 1; $i <= 1205; $i++ ) {
+			$rows[] = array(
+				'id'                     => $i,
+				'item_type'              => 'capability',
+				'item_key'               => 'cap_' . $i,
+				'role_key'               => 'editor',
+				'source_type'            => 'core',
+				'confidence'             => 'medium',
+				'resolved_by_layer'      => 'layer3_baseline',
+				'is_manually_overridden' => 0,
+				'last_resolved_at'       => '2026-01-01 00:00:00',
+			);
+		}
+		$GLOBALS['arm_test_attribution_db'] = $rows;
+		update_option( Database::DB_VERSION_OPTION, '1.1.0' );
+
+		$this->assertTrue( Database::ensure_schema() );
+		$this->assertCount( 1205, $GLOBALS['arm_test_attribution_db'], 'All rows preserved.' );
+
+		$paged_queries = array_values( array_filter(
+			(array) $GLOBALS['arm_test_get_results_queries'],
+			static function ( $q ) {
+				return false !== strpos( (string) $q, 'ORDER BY id ASC LIMIT ' . Database::IDENTITY_BATCH_SIZE )
+					&& false !== strpos( (string) $q, 'FROM ' . Database::table( 'source_attribution' ) );
+			}
+		) );
+		$this->assertGreaterThanOrEqual( 6, count( $paged_queries ), 'Both scan and rewrite use keyset batches (3+3 pages for 1205 rows).' );
+		$this->assertStringNotContainsString( 'SELECT * FROM', implode( "\n", (array) $GLOBALS['arm_test_get_results_queries'] ) );
+
+		$first = $GLOBALS['arm_test_attribution_db'][0]['item_hash'];
+		$this->assertSame( 'cap_1', $GLOBALS['arm_test_attribution_db'][0]['item_key'] );
+		$this->assertSame( Database::item_hash( 'capability', 'cap_1', 'editor' ), $first );
+		$this->assertSame( Database::item_hash( 'capability', 'cap_1205', 'editor' ), $GLOBALS['arm_test_attribution_db'][1204]['item_hash'] );
+
+		// Idempotency: no hash rewrites on a second run.
+		$GLOBALS['arm_test_updates'] = array();
+		Database::reset_request_state();
+		$this->assertTrue( Database::create_tables() );
+		$hash_updates = array_filter(
+			(array) $GLOBALS['arm_test_updates'],
+			static function ( $u ) {
+				return false !== strpos( (string) ( $u['table'] ?? '' ), 'arm_source_attribution' ) && isset( $u['data']['item_hash'] );
+			}
+		);
+		$this->assertSame( array(), array_values( $hash_updates ), 'Already-canonical hashes are not rewritten.' );
 	}
 }

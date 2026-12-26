@@ -14,7 +14,9 @@
  *   3. The admin page itself never gains horizontal overflow, at any viewport.
  *   4. Nothing about the tables' content, actions or order changes.
  *
- * Pages covered with rows on this install: Roles, Audit Log, Rule Builder.
+ * Pages covered with rows on this install: Roles and Audit Log. The Rule
+ * Builder is no longer a table (v1.1.6 turned it into readable rule cards),
+ * so its narrow-screen contract lives in rules/rule-cards-responsive.cy.js.
  * The Attribution tabs are covered for the page-level contract (no viewport
  * overflow) because this install has no resolved/baseline rows to render -
  * their six-column scrolling contract is asserted in
@@ -49,48 +51,11 @@ const TABLES = [
 		table: 'audit-table',
 		columns: 6,
 	},
-	{
-		name: 'Rule Builder',
-		hash: '#/rules',
-		scroll: 'rules-table-scroll',
-		table: 'rules-table',
-		columns: 6,
-	},
 ];
-
-const SEED_RULE_NAME = 'E2E responsive table rule';
 
 describe('Responsive tables', () => {
 	before(() => {
 		cy.loginAsAdmin();
-		// The Rule Builder may legitimately be empty; seed one rule so its
-		// table (not the empty state) is what this spec measures. Removed in
-		// after() and again defensively in before() so a crashed run cannot
-		// leak state into the next one.
-		cy.visitPluginPage('#/rules');
-		cy.restRequest('GET', '/rules').then((response) => {
-			(Array.isArray(response.body) ? response.body : [])
-				.filter((rule) => rule.rule_name === SEED_RULE_NAME)
-				.forEach((rule) => cy.restRequest('DELETE', `/rules/${rule.id}`));
-		});
-		cy.restRequest('POST', '/rules', {
-			rule_name: SEED_RULE_NAME,
-			capability_key: 'read',
-			conditions: [],
-			match_logic: 'AND',
-			rule_action: 'allow',
-			is_active: true,
-		});
-	});
-
-	after(() => {
-		cy.loginAsAdmin();
-		cy.visitPluginPage('#/rules');
-		cy.restRequest('GET', '/rules').then((response) => {
-			(Array.isArray(response.body) ? response.body : [])
-				.filter((rule) => rule.rule_name === SEED_RULE_NAME)
-				.forEach((rule) => cy.restRequest('DELETE', `/rules/${rule.id}`));
-		});
 	});
 
 	LANGUAGES.forEach((language) => {

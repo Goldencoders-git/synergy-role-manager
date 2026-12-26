@@ -1,26 +1,19 @@
 <?php
 /**
- * AUD-20 (corrected): uninstall cleanup contract.
+ * AUD-20 (corrected) + SRM-1115-023: uninstall cleanup contract.
  *
  * Owner requirement: uninstall must preserve BOTH
  *   - the roles and capabilities themselves, and
  *   - the ownership/adoption evidence that distinguishes a plugin-created
  *     role from an adopted or externally managed one.
  *
- * Roles and capabilities outlive an uninstall (WordPress keeps them in the
- * roles option), so the ledger that records which of them this plugin
- * created is the ONLY remaining evidence of that distinction. Deleting it
- * would destroy evidence that cannot be reconstructed and would leave the
- * surviving roles unattributable after a reinstall.
- *
  * What uninstall may still remove: the plugin's own tables, its ordinary
- * configuration options, and transient diagnostic state.
+ * configuration options (including lifecycle preferences), and transient
+ * diagnostic state — on the single site and on every site of a multisite
+ * network (beyond get_sites()' default 100-site limit).
  *
- * This is a STATIC contract check: uninstall.php executes destructive
- * DROP/DELETE statements and therefore must never run against any database
- * (especially not the shared development site) — the file is inspected
- * textually instead, which proves presence, path placement, and the
- * "no role/capability mutation" boundary.
+ * Static assertions guard the destructive surface, while behavioral tests
+ * exercise the centralized cleaner through isolated in-memory shims.
  *
  * @package SynergyRoleManager\Tests
  */
@@ -28,29 +21,55 @@
 namespace ARMTests;
 
 use SynergyRoleManager\Core\OwnedRoleRegistry;
+use SynergyRoleManager\Core\Uninstaller;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 2 ) . '/src/Core/OwnedRoleRegistry.php';
+require_once dirname( __DIR__, 2 ) . '/src/Core/Uninstaller.php';
 
 class UninstallContractTest extends TestCase {
 
 	/** @var string Raw uninstall.php contents. */
+	private static $entry;
+
+	/** @var string Raw centralized Uninstaller contents. */
 	private static $source;
 
 	public static function setUpBeforeClass(): void {
-		$path         = dirname( __DIR__, 2 ) . '/uninstall.php';
-		self::$source = (string) file_get_contents( $path );
+		$root         = dirname( __DIR__, 2 );
+		self::$entry  = (string) file_get_contents( $root . '/uninstall.php' );
+		self::$source = (string) file_get_contents( $root . '/src/Core/Uninstaller.php' );
 	}
 
 	protected function setUp(): void {
 		test_reset();
 	}
 
-	private function option_delete_count( string $option ): int {
-		return (int) preg_match_all(
-			'/delete_option\s*\(\s*\'' . preg_quote( $option, '/' ) . '\'\s*\)/',
-			self::$source
+	/**
+	 * All options that must be removed on every site.
+	 *
+	 * @return string[]
+	 */
+	private function expected_options(): array {
+		return array(
+			'arm_db_version',
+			'arm_settings',
+			'arm_baseline_captured',
+			'arm_schema_error',
+			'arm_lifecycle_expiration_behavior',
+			'arm_lifecycle_expiring_days',
 		);
+	}
+
+	public function test_uninstall_entry_delegates_to_centralized_cleaner(): void {
+		$this->assertStringContainsString( "defined( 'WP_UNINSTALL_PLUGIN' )", self::$entry );
+		$this->assertStringContainsString( "require_once __DIR__ . '/src/Core/Uninstaller.php'", self::$entry );
+		$this->assertStringContainsString( '\SynergyRoleManager\Core\Uninstaller::uninstall()', self::$entry );
+
+		// The destructive work must no longer be duplicated in the entry
+		// file where single-site and multisite paths can drift.
+		$this->assertDoesNotMatchRegularExpression( '/\bDROP\s+TABLE\b/i', self::$entry );
+		$this->assertDoesNotMatchRegularExpression( '/\bdelete_option\s*\(/', self::$entry );
 	}
 
 	/**
@@ -58,10 +77,10 @@ class UninstallContractTest extends TestCase {
 	 * survive uninstall on both the single-site and multisite paths.
 	 */
 	public function test_ownership_ledger_is_never_deleted(): void {
-		$this->assertSame(
-			0,
-			$this->option_delete_count( 'arm_owned_roles' ),
-			'uninstall.php must never delete the ownership/adoption ledger (AUD-20).'
+		$this->assertNotContains(
+			OwnedRoleRegistry::OPTION,
+			Uninstaller::OPTIONS,
+			'The ownership/adoption ledger must not be part of the cleanup list.'
 		);
 		$this->assertDoesNotMatchRegularExpression(
 			'/\b(delete_option|update_option)\s*\(\s*[\'"]arm_owned_roles[\'"]/',
@@ -70,24 +89,52 @@ class UninstallContractTest extends TestCase {
 		);
 	}
 
+	public function test_cleanup_covers_every_plugin_option_including_lifecycle_preferences(): void {
+		$this->assertSame( $this->expected_options(), Uninstaller::OPTIONS );
+
+		$this->assertStringContainsString( 'foreach ( self::OPTIONS as $option )', self::$source );
+		$this->assertStringContainsString( 'delete_option( $option )', self::$source );
+	}
+
+	public function test_cleanup_drops_every_plugin_table(): void {
+		$this->assertSame(
+			array(
+				'core_baseline',
+				'snapshots',
+				'source_attribution',
+				'backtrace_log',
+				'audit_log',
+				'rules',
+				'role_lifecycles',
+				'role_lifecycle_events',
+			),
+			Uninstaller::TABLES
+		);
+		$this->assertStringContainsString( 'DROP TABLE IF EXISTS', self::$source );
+	}
+
 	/**
-	 * AUD-20: the ledger survives a reinstall, so the roles it recorded are
-	 * still attributable and are still treated as plugin-owned.
+	 * AUD-20 + SRM-1115-023: ledger survives an actual modeled cleanup while
+	 * all configuration/diagnostic options are removed.
 	 */
 	public function test_ownership_evidence_survives_the_uninstall_reinstall_cycle(): void {
-		// Lifecycle: ARM creates the role, then the plugin is uninstalled.
 		add_role( 'arm_vendor', 'ARM Vendor', array( 'read' => true ) );
 		OwnedRoleRegistry::register( 'arm_vendor', 'ARM Vendor' );
 
 		$ledger_before_uninstall = $GLOBALS['arm_test_options'][ OwnedRoleRegistry::OPTION ];
 
-		// Uninstall deletes configuration + transient diagnostics, never the
-		// ledger and never the role (asserted statically above/below). Model
-		// exactly that: only the other options disappear.
-		unset( $GLOBALS['arm_test_options']['arm_db_version'] );
-		unset( $GLOBALS['arm_test_options']['arm_settings'] );
-		unset( $GLOBALS['arm_test_options']['arm_schema_error'] );
+		$GLOBALS['arm_test_options']['arm_db_version']                    = '1.1.15';
+		$GLOBALS['arm_test_options']['arm_settings']                      = array( 'a' => 1 );
+		$GLOBALS['arm_test_options']['arm_baseline_captured']             = '2026-01-01';
+		$GLOBALS['arm_test_options']['arm_schema_error']                  = 'diagnostic';
+		$GLOBALS['arm_test_options']['arm_lifecycle_expiration_behavior'] = 'remove';
+		$GLOBALS['arm_test_options']['arm_lifecycle_expiring_days']       = 7;
 
+		Uninstaller::cleanup_site();
+
+		foreach ( $this->expected_options() as $option ) {
+			$this->assertArrayNotHasKey( $option, $GLOBALS['arm_test_options'], "{$option} must be removed on uninstall." );
+		}
 		$this->assertSame(
 			$ledger_before_uninstall,
 			$GLOBALS['arm_test_options'][ OwnedRoleRegistry::OPTION ] ?? null,
@@ -125,68 +172,114 @@ class UninstallContractTest extends TestCase {
 	}
 
 	/**
-	 * Transient diagnostic state is still cleaned up on both branches.
+	 * SRM-1115-023: single-site uninstall removes all six options (including
+	 * lifecycle preferences) plus every plugin table, and never deletes the
+	 * ownership ledger.
 	 */
-	public function test_transient_diagnostic_state_is_removed_on_both_branches(): void {
-		$this->assertGreaterThanOrEqual(
-			2,
-			$this->option_delete_count( 'arm_schema_error' ),
-			'arm_schema_error must be deleted in BOTH uninstall branches (single-site + multisite loop).'
-		);
-	}
-
-	/**
-	 * The second deletion of each cleaned option must be positioned INSIDE
-	 * the multisite branch (after the is_multisite() guard), not merely
-	 * duplicated earlier in the file.
-	 */
-	public function test_multisite_branch_contains_the_cleanup_calls(): void {
-		$multisite_pos = strpos( self::$source, 'is_multisite()' );
-		$this->assertNotFalse( $multisite_pos, 'The multisite branch must exist in uninstall.php.' );
-
-		$inside = substr( self::$source, $multisite_pos );
-		$this->assertMatchesRegularExpression(
-			'/delete_option\s*\(\s*\'arm_schema_error\'\s*\)/',
-			$inside,
-			'The diagnostic cleanup must also run for every site of a multisite network.'
-		);
-		$this->assertDoesNotMatchRegularExpression(
-			'/delete_option\s*\(\s*\'arm_owned_roles\'\s*\)/',
-			$inside,
-			'No multisite site may lose its ownership evidence either.'
-		);
-	}
-
-	/**
-	 * The legacy trio (db version, settings, baseline flag) must be present
-	 * as well — the corrected cleanup adds to the existing removal list, it
-	 * does not replace it.
-	 */
-	public function test_existing_option_cleanup_is_still_present(): void {
-		foreach ( array( 'arm_db_version', 'arm_settings', 'arm_baseline_captured' ) as $option ) {
-			$this->assertGreaterThanOrEqual(
-				2,
-				$this->option_delete_count( $option ),
-				"The pre-existing {$option} cleanup must be untouched."
-			);
+	public function test_single_site_uninstall_cleans_all_options_and_tables(): void {
+		$GLOBALS['arm_test_is_multisite'] = false;
+		$GLOBALS['arm_test_options'][ OwnedRoleRegistry::OPTION ] = array( 'arm_keep' => array( 'label' => 'Keep' ) );
+		foreach ( $this->expected_options() as $option ) {
+			$GLOBALS['arm_test_options'][ $option ] = 'value';
 		}
+
+		Uninstaller::uninstall();
+
+		foreach ( $this->expected_options() as $option ) {
+			$this->assertArrayNotHasKey( $option, $GLOBALS['arm_test_options'], "Single-site uninstall must delete {$option}." );
+		}
+		$this->assertArrayHasKey( OwnedRoleRegistry::OPTION, $GLOBALS['arm_test_options'], 'Ownership ledger must be preserved.' );
+
+		$drops = array_values(
+			array_filter(
+				(array) $GLOBALS['arm_test_queries'],
+				static function ( $query ) {
+					return 0 === stripos( (string) $query, 'DROP TABLE' );
+				}
+			)
+		);
+		$this->assertCount( count( Uninstaller::TABLES ), $drops, 'Every plugin table must be dropped once.' );
+		foreach ( Uninstaller::TABLES as $suffix ) {
+			$this->assertStringContainsString( 'wp_arm_' . $suffix, implode( "\n", $drops ) );
+		}
+		$this->assertSame( array(), $GLOBALS['arm_test_get_sites_calls'], 'Single-site uninstall must not query the network site list.' );
 	}
 
 	/**
-	 * AUD-20 (Phase 3): the three ownership categories must still be
-	 * distinguishable by the PRESERVED records after an uninstall/reinstall
-	 * cycle — not merely "the ledger option still exists".
-	 *
-	 *  - plugin-created: ledger lease + the generation token in the role's own
-	 *    entry (both survive, because uninstall never touches either);
-	 *  - pre-existing (adopted): no lease, and the plugin has no adoption path
-	 *    at all (see RoleCreateOwnershipContractTest), so there is nothing to
-	 *    preserve and nothing is claimed;
-	 *  - external: no lease, no token, never claimed.
-	 *
-	 * The uninstall step is MODELLED (its file is never executed — it issues
-	 * DROP TABLE); the static assertions above prove which options it does and
-	 * does not touch.
+	 * SRM-1115-023: multisite uninstall must clean every site, not just the
+	 * first 100 returned by get_sites()' default limit.
+	 */
+	public function test_multisite_uninstall_batches_all_sites_beyond_the_default_limit(): void {
+		$GLOBALS['arm_test_is_multisite'] = true;
+		$GLOBALS['arm_test_sites']        = range( 1, 205 );
+		$GLOBALS['arm_test_options'][ OwnedRoleRegistry::OPTION ] = array( 'arm_keep' => array( 'label' => 'Keep' ) );
+
+		Uninstaller::uninstall();
+
+		// 205 sites x each plugin option, attributed to the right blog.
+		$deleted_by_blog = array();
+		foreach ( (array) $GLOBALS['arm_test_deleted_options'] as $entry ) {
+			$deleted_by_blog[ $entry['blog'] ][] = $entry['option'];
+		}
+		$this->assertCount( 205, $deleted_by_blog, 'All 205 sites must be cleaned.' );
+		foreach ( array( 1, 2, 100, 101, 200, 205 ) as $site_id ) {
+			$this->assertArrayHasKey( $site_id, $deleted_by_blog, "Site {$site_id} must be cleaned." );
+			$this->assertSame( $this->expected_options(), $deleted_by_blog[ $site_id ] );
+		}
+		$this->assertNotContains( OwnedRoleRegistry::OPTION, array_column( $GLOBALS['arm_test_deleted_options'], 'option' ) );
+		$this->assertArrayHasKey( OwnedRoleRegistry::OPTION, $GLOBALS['arm_test_options'] );
+
+		$drops = (string) implode( "\n", (array) $GLOBALS['arm_test_queries'] );
+		$this->assertStringContainsString( 'DROP TABLE IF EXISTS wp_arm_rules', $drops );
+		$this->assertStringContainsString( 'DROP TABLE IF EXISTS wp_2_arm_rules', $drops );
+		$this->assertStringContainsString( 'DROP TABLE IF EXISTS wp_205_arm_rules', $drops );
+
+		// Bounded batches of 100 with explicit offsets (0, 100, 200).
+		$calls = (array) $GLOBALS['arm_test_get_sites_calls'];
+		$this->assertSame( array( 0, 100, 200 ), array_column( $calls, 'offset' ) );
+		foreach ( $calls as $call ) {
+			$this->assertSame( 'ids', $call['fields'] );
+			$this->assertSame( 100, $call['number'] );
+		}
+		$this->assertSame( 'wp_', $GLOBALS['wpdb']->prefix, 'Blog switching must be restored after cleanup.' );
+		$this->assertSame( array(), $GLOBALS['arm_test_blog_stack'] );
+	}
+
+	public function test_multisite_empty_site_list_falls_back_to_current_site(): void {
+		$GLOBALS['arm_test_is_multisite'] = true;
+		$GLOBALS['arm_test_sites']        = array();
+		foreach ( $this->expected_options() as $option ) {
+			$GLOBALS['arm_test_options'][ $option ] = 'value';
+		}
+
+		Uninstaller::uninstall();
+
+		foreach ( $this->expected_options() as $option ) {
+			$this->assertArrayNotHasKey( $option, $GLOBALS['arm_test_options'] );
+		}
+		$drops = array_filter(
+			(array) $GLOBALS['arm_test_queries'],
+			static function ( $query ) {
+				return 0 === stripos( (string) $query, 'DROP TABLE' );
+			}
+		);
+		$this->assertCount( count( Uninstaller::TABLES ), $drops );
+	}
+
+	public function test_multisite_exact_batch_boundary_terminates(): void {
+		$GLOBALS['arm_test_is_multisite'] = true;
+		$GLOBALS['arm_test_sites']        = range( 1, 100 );
+
+		Uninstaller::uninstall();
+
+		$this->assertCount( 100, array_unique( array_column( $GLOBALS['arm_test_deleted_options'], 'blog' ) ) );
+		// Batches at offsets 0 and 100 (the latter returns empty and ends the loop).
+		$this->assertSame( array( 0, 100 ), array_column( $GLOBALS['arm_test_get_sites_calls'], 'offset' ) );
+	}
+
+	/**
+	 * AUD-20: adopted/external/plugin-created evidence remains distinguishable
+	 * after the centralized uninstall path runs.
 	 */
 	public function test_preserved_evidence_distinguishes_all_three_categories_after_reinstall(): void {
 		require_once dirname( __DIR__, 2 ) . '/src/Core/OwnedRoleRegistry.php';
@@ -202,11 +295,12 @@ class UninstallContractTest extends TestCase {
 		add_role( 'external_plugin_role', 'External', array( 'read' => true ) );
 
 		// --- uninstall: tables + configuration + diagnostics go, roles and
-		// the ledger stay (asserted statically by the tests above).
-		unset( $GLOBALS['arm_test_options']['arm_db_version'] );
-		unset( $GLOBALS['arm_test_options']['arm_settings'] );
-		unset( $GLOBALS['arm_test_options']['arm_baseline_captured'] );
-		unset( $GLOBALS['arm_test_options']['arm_schema_error'] );
+		// the ledger stay.
+		$GLOBALS['arm_test_options']['arm_db_version']        = '1.1.15';
+		$GLOBALS['arm_test_options']['arm_settings']          = array();
+		$GLOBALS['arm_test_options']['arm_baseline_captured'] = '2026-01-01';
+		$GLOBALS['arm_test_options']['arm_schema_error']      = 'diag';
+		Uninstaller::cleanup_site();
 
 		// --- reinstall: the preserved evidence is unchanged and still correct.
 		$this->assertTrue( OwnedRoleRegistry::owns( 'arm_created_by_plugin' ), 'Still owned after reinstall.' );
@@ -225,15 +319,17 @@ class UninstallContractTest extends TestCase {
 	 * Boundary: uninstall never mutates roles or capabilities.
 	 */
 	public function test_uninstall_never_mutates_roles_or_capabilities(): void {
-		$this->assertDoesNotMatchRegularExpression(
-			'/\b(add_role|remove_role|add_cap|remove_cap)\s*\(/',
-			self::$source,
-			'uninstall.php must never create, delete, or alter roles/capabilities.'
-		);
-		$this->assertStringNotContainsString(
-			'wp_user_roles',
-			self::$source,
-			'The WordPress role storage option itself must not be touched.'
-		);
+		foreach ( array( self::$entry, self::$source ) as $source ) {
+			$this->assertDoesNotMatchRegularExpression(
+				'/\b(add_role|remove_role|add_cap|remove_cap)\s*\(/',
+				$source,
+				'Uninstall code must never create, delete, or alter roles/capabilities.'
+			);
+			$this->assertStringNotContainsString(
+				'wp_user_roles',
+				$source,
+				'The WordPress role storage option itself must not be touched.'
+			);
+		}
 	}
 }

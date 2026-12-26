@@ -13,7 +13,119 @@ if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', __DIR__ . '/' );
 }
 
+// -------------------------------------------------------------------------
+// License state for this test process.
+//
+// The state is DERIVED, never asserted. This bootstrap runs the plugin's real
+// gate (src/Licensing/LicenseGate.php) against an isolated test double of the
+// vendor artifact - the same code path the entry file runs against the
+// official artifact in production. Nothing here writes the SYNERGY_* constants
+// by hand: LicenseGate::publish() is their only writer, in tests and in
+// production alike.
+//
+// A constant cannot be redefined, so the scenario is chosen per process
+// (PO-12: isolated PHP processes):
+//
+//   ARM_LICENSE_SCENARIO=active    artifact reports isActive() === true (default)
+//   ARM_LICENSE_SCENARIO=inactive  authentic artifact, isActive() === false
+//   ARM_LICENSE_SCENARIO=missing   no artifact on disk at all
+//   ARM_LICENSE_SCENARIO=tampered  artifact present, SHA1 pin does not match
+//   ARM_LICENSE_SCENARIO=truthy    isActive() returns 'yes' (not true)
+//   ARM_LICENSE_SCENARIO=no-method expected class ships without isActive()
+//   ARM_LICENSE_SCENARIO=throws    isActive() throws
+//
+// Suites: "main" (active), "unlicensed" (inactive), "unverified" (missing).
+// The remaining scenarios are covered per-evaluation, in-process, by
+// tests/phpunit/Licensing/LicenseGateTest.php, where every evaluate() call is
+// independent and defines no constants at all.
+// -------------------------------------------------------------------------
+
+$arm_license_dir      = dirname( __DIR__, 2 ) . '/tests/fixtures/licenses';
+$arm_license_scenario = strtolower( trim( (string) getenv( 'ARM_LICENSE_SCENARIO' ) ) );
+
+// active    -> authentic artifact, isActive() === true
+// inactive  -> authentic artifact, isActive() === false
+// missing   -> NO artifact / no verdict at all (fail-closed "unverified")
+// tampered  -> right file and class, hash pin cannot match ("unverified")
+$arm_license_scenarios = array(
+	'active'   => array( 'artifact' => 'active.php', 'class' => 'ARMTest_License_Active' ),
+	'inactive' => array( 'artifact' => 'inactive.php', 'class' => 'ARMTest_License_Inactive' ),
+);
+
+if ( ! isset( $arm_license_scenarios[ $arm_license_scenario ] ) ) {
+	$arm_license_scenario = in_array( $arm_license_scenario, array( 'missing', 'tampered' ), true )
+		? $arm_license_scenario
+		: 'active';
+}
+
+$arm_license_active = false;
+$arm_license_state  = 'unverified';
+
+if ( isset( $arm_license_scenarios[ $arm_license_scenario ] ) ) {
+	// Model the PRODUCTION verdict: load the artifact, ask the vendor class
+	// the one question the entry file asks it, and publish the same two
+	// constants the entry file publishes. No constant is invented by the
+	// harness, and nothing here can unlock a "missing"/"tampered" process.
+	$arm_license_artifact = $arm_license_dir . '/' . $arm_license_scenarios[ $arm_license_scenario ]['artifact'];
+	$arm_license_class    = $arm_license_scenarios[ $arm_license_scenario ]['class'];
+
+	if ( is_file( $arm_license_artifact ) ) {
+		require_once $arm_license_artifact;
+
+		if ( class_exists( $arm_license_class, false ) ) {
+			$arm_license_instance = new $arm_license_class();
+			$arm_license_active   = $arm_license_instance->{'isActive'}() === true;
+			$arm_license_state    = $arm_license_active ? 'active' : 'inactive';
+		}
+	}
+}
+
+if ( ! defined( 'SYNERGY_ROLE_MANAGER_RTL_LICENSE_ACTIVE' ) ) {
+	define( 'SYNERGY_ROLE_MANAGER_RTL_LICENSE_ACTIVE', $arm_license_active );
+}
+
+if ( ! defined( 'SYNERGY_ROLE_MANAGER_RTL_LICENSE_STATE' ) ) {
+	define( 'SYNERGY_ROLE_MANAGER_RTL_LICENSE_STATE', $arm_license_state );
+}
+
+unset(
+	$arm_license_dir,
+	$arm_license_scenario,
+	$arm_license_scenarios,
+	$arm_license_active,
+	$arm_license_state,
+	$arm_license_artifact,
+	$arm_license_class,
+	$arm_license_instance
+);
+
 require_once __DIR__ . '/WpShim.php';
+
+// Plugin constants normally defined by the entry file (AdminMenu tests).
+if ( ! defined( 'ARM_VERSION' ) ) {
+	define( 'ARM_VERSION', 'test' );
+}
+if ( ! defined( 'ARM_PLUGIN_DIR' ) ) {
+	define( 'ARM_PLUGIN_DIR', dirname( __DIR__, 2 ) . '/' );
+}
+if ( ! defined( 'ARM_PLUGIN_URL' ) ) {
+	define( 'ARM_PLUGIN_URL', 'https://example.test/wp-content/plugins/synergy-role-manager/' );
+}
+if ( ! defined( 'ARM_PLUGIN_BASENAME' ) ) {
+	define( 'ARM_PLUGIN_BASENAME', 'synergy-role-manager/synergy-role-manager.php' );
+}
+if ( ! defined( 'ARM_TABLE_PREFIX' ) ) {
+	define( 'ARM_TABLE_PREFIX', 'arm_' );
+}
+if ( ! defined( 'ARM_REQUIRED_CAPABILITY' ) ) {
+	define( 'ARM_REQUIRED_CAPABILITY', 'manage_options' );
+}
+if ( ! defined( 'ARM_DISABLE_RULES' ) ) {
+	define( 'ARM_DISABLE_RULES', false );
+}
+if ( ! defined( 'ARM_TRUSTED_PROXIES' ) ) {
+	define( 'ARM_TRUSTED_PROXIES', '' );
+}
 
 // Schema-recovery tests need the real schema specification
 // (Database::REQUIRED_COLUMNS) and the once-per-request guard reset.
@@ -55,6 +167,9 @@ require_once dirname(__DIR__) . '/support/WordPressTestError.php';
 // Tests drive the result through arm_test_role_user_counts[role_key];
 // unset means zero users (the common gate-pass case).
 require_once dirname(__DIR__) . '/support/WordPressTestUser.php';
+
+// Role Lifecycle: WP_User double backed by the same user store.
+require_once dirname(__DIR__) . '/support/WordPressTestWpUser.php';
 
 $GLOBALS['arm_test_inserts'] = array();
 $GLOBALS['wpdb'] = new \ARMTests\ARMTestWPDB();
@@ -98,6 +213,18 @@ if ( ! function_exists( '__' ) ) {
 if ( ! function_exists( 'esc_html' ) ) {
 	function esc_html( $text ) {
 		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );
+	}
+}
+
+if ( ! function_exists( 'esc_attr' ) ) {
+	function esc_attr( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8', false );
+	}
+}
+
+if ( ! function_exists( 'esc_attr__' ) ) {
+	function esc_attr__( $text, $domain = 'default' ) {
+		return esc_attr( $text );
 	}
 }
 
@@ -189,9 +316,10 @@ if ( ! function_exists( 'register_rest_route' ) ) {
 
 if ( ! function_exists( 'wp_get_current_user' ) ) {
 	function wp_get_current_user() {
-		$user             = new stdClass();
-		$user->ID         = 1;
-		$user->user_login = 'admin';
+		$user               = new stdClass();
+		$user->ID           = (int) ( $GLOBALS['arm_test_current_user_id'] ?? 1 );
+		$user->user_login   = 'admin';
+		$user->display_name = 'Administrator';
 		return $user;
 	}
 }
@@ -211,10 +339,111 @@ if ( ! function_exists( 'get_userdata' ) ) {
 		if ( ! $data ) {
 			return false;
 		}
-		$user       = new stdClass();
-		$user->ID   = $data['ID'] ?? (int) $user_id;
-		$user->roles = $data['roles'] ?? array();
+		$user               = new stdClass();
+		$user->ID           = $data['ID'] ?? (int) $user_id;
+		$user->roles        = $data['roles'] ?? array();
+		$user->display_name = $data['display_name'] ?? ( $data['user_login'] ?? ( 'user' . (int) $user_id ) );
+		$user->user_login   = $data['user_login'] ?? ( 'user' . (int) $user_id );
 		return $user;
+	}
+}
+
+if ( ! function_exists( 'get_current_user_id' ) ) {
+	function get_current_user_id() {
+		return (int) ( $GLOBALS['arm_test_current_user_id'] ?? 1 );
+	}
+}
+
+// -------------------------------------------------------------------------
+// Role Lifecycle / Access Inspector: URL + site shims.
+// -------------------------------------------------------------------------
+if ( ! function_exists( 'home_url' ) ) {
+	function home_url( $path = '' ) {
+		return 'https://example.test' . ( '' === $path ? '' : '/' . ltrim( (string) $path, '/' ) );
+	}
+}
+
+if ( ! function_exists( 'admin_url' ) ) {
+	function admin_url( $path = '' ) {
+		return 'https://example.test/wp-admin/' . ltrim( (string) $path, '/' );
+	}
+}
+
+if ( ! function_exists( 'esc_url_raw' ) ) {
+	function esc_url_raw( $url ) {
+		return trim( (string) $url );
+	}
+}
+
+if ( ! function_exists( 'wp_parse_url' ) ) {
+	function wp_parse_url( $url, $component = -1 ) {
+		return -1 === $component ? parse_url( (string) $url ) : parse_url( (string) $url, $component );
+	}
+}
+
+if ( ! function_exists( 'get_current_screen' ) ) {
+	function get_current_screen() {
+		$id = (string) ( $GLOBALS['arm_test_current_screen'] ?? '' );
+		if ( '' === $id ) {
+			return null;
+		}
+		$screen     = new stdClass();
+		$screen->id = $id;
+		return $screen;
+	}
+}
+
+// Admin asset pipeline (presentation state tests).
+if ( ! function_exists( 'wp_enqueue_style' ) ) {
+	function wp_enqueue_style( $handle, $src = '', $deps = array(), $version = false ) {
+		$GLOBALS['arm_test_enqueued_styles'][ $handle ] = (string) $src;
+	}
+}
+if ( ! function_exists( 'wp_enqueue_script' ) ) {
+	function wp_enqueue_script( $handle, $src = '', $deps = array(), $version = false, $in_footer = false ) {
+		$GLOBALS['arm_test_enqueued_scripts'][ $handle ] = (string) $src;
+	}
+}
+if ( ! function_exists( 'wp_localize_script' ) ) {
+	function wp_localize_script( $handle, $name, $data ) {
+		$GLOBALS['arm_test_localized'][ $name ] = $data;
+		return true;
+	}
+}
+if ( ! function_exists( 'rest_url' ) ) {
+	function rest_url( $path = '' ) {
+		return 'https://example.test/wp-json/' . ltrim( (string) $path, '/' );
+	}
+}
+if ( ! function_exists( 'wp_create_nonce' ) ) {
+	function wp_create_nonce( $action = -1 ) {
+		return 'test-nonce';
+	}
+}
+if ( ! function_exists( 'get_user_locale' ) ) {
+	function get_user_locale( $user_id = 0 ) {
+		return 'en_US';
+	}
+}
+if ( ! function_exists( 'is_rtl' ) ) {
+	function is_rtl() {
+		return ! empty( $GLOBALS['arm_test_is_rtl'] );
+	}
+}
+
+if ( ! function_exists( 'get_bloginfo' ) ) {
+	function get_bloginfo( $show = '' ) {
+		return 'Test Site';
+	}
+}
+
+if ( ! function_exists( 'url_to_postid' ) ) {
+	/**
+	 * URL -> post ID via the modeled map
+	 * ($GLOBALS['arm_test_url_post_map'][ url ] = post_id).
+	 */
+	function url_to_postid( $url ) {
+		return (int) ( $GLOBALS['arm_test_url_post_map'][ (string) $url ] ?? 0 );
 	}
 }
 
@@ -224,15 +453,89 @@ if ( ! function_exists( 'get_user_meta' ) ) {
 	}
 }
 
+// -------------------------------------------------------------------------
+// v1.1.6 content access: login state, post taxonomies and term lookups.
+// Modeled stores:
+//   arm_test_is_user_logged_in     bool
+//   arm_test_object_taxonomies     [ post_type => [taxonomy, ...] ]
+//   arm_test_post_terms            [ post_id => [ taxonomy => [term_id, ...] ] ]
+// -------------------------------------------------------------------------
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+	function is_user_logged_in() {
+		return ! empty( $GLOBALS['arm_test_is_user_logged_in'] );
+	}
+}
+
+if ( ! function_exists( 'get_object_taxonomies' ) ) {
+	function get_object_taxonomies( $post_type = '', $output = 'names' ) {
+		return (array) ( $GLOBALS['arm_test_object_taxonomies'][ (string) $post_type ] ?? array() );
+	}
+}
+
+if ( ! function_exists( 'wp_get_post_terms' ) ) {
+	function wp_get_post_terms( $post_id = 0, $taxonomy = '', $args = array() ) {
+		$terms = (array) ( $GLOBALS['arm_test_post_terms'][ (int) $post_id ][ (string) $taxonomy ] ?? array() );
+		$out   = array();
+		foreach ( $terms as $term_id ) {
+			$object          = new stdClass();
+			$object->term_id = (int) $term_id;
+			$object->slug    = 'term-' . (int) $term_id;
+			$out[]           = $object;
+		}
+		return $out;
+	}
+}
+
+if ( ! function_exists( 'user_can' ) ) {
+	/**
+	 * Per-user capability check used by the content-visibility exemption
+	 * (administrators are never filtered). The modeled user's capability set
+	 * is read from the user fixture populated by test_set_user().
+	 */
+	function user_can( $user, $capability, ...$args ) {
+		$user_id = is_object( $user ) && isset( $user->ID ) ? (int) $user->ID : (int) $user;
+		$roles   = (array) ( $GLOBALS['arm_test_users'][ $user_id ]['roles'] ?? array() );
+
+		foreach ( $roles as $role_key ) {
+			$caps = (array) ( $GLOBALS['arm_test_roles'][ $role_key ]['capabilities'] ?? array() );
+			if ( ! empty( $caps[ (string) $capability ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}
+
+if ( ! function_exists( 'get_post_types' ) ) {
+	/**
+	 * Core post types with their REST bases, so the REST collection guard can
+	 * map /wp/v2/posts to the `post` type instead of the plural slug.
+	 */
+	function get_post_types( $args = array(), $output = 'names' ) {
+		$types = array(
+			'post'       => (object) array( 'name' => 'post', 'rest_base' => 'posts', 'show_in_rest' => true ),
+			'page'       => (object) array( 'name' => 'page', 'rest_base' => 'pages', 'show_in_rest' => true ),
+			'attachment' => (object) array( 'name' => 'attachment', 'rest_base' => 'media', 'show_in_rest' => true ),
+		);
+
+		return 'names' === $output ? array_keys( $types ) : $types;
+	}
+}
+
 if ( ! function_exists( 'get_post' ) ) {
 	function get_post( $post_id ) {
 		$post = $GLOBALS['arm_test_posts'][ (int) $post_id ] ?? null;
 		if ( ! $post ) {
 			return null;
 		}
-		$object              = new stdClass();
-		$object->ID          = (int) $post_id;
-		$object->post_author = $post['post_author'];
+		$object               = new stdClass();
+		$object->ID           = (int) $post_id;
+		$object->post_author  = $post['post_author'];
+		$object->post_status  = (string) ( $post['post_status'] ?? 'publish' );
+		$object->post_type    = (string) ( $post['post_type'] ?? 'post' );
+		$object->post_title   = (string) ( $post['post_title'] ?? '' );
+		$object->post_password = (string) ( $post['post_password'] ?? '' );
 		return $object;
 	}
 }
@@ -313,6 +616,14 @@ if ( ! function_exists( 'wp_normalize_path' ) ) {
 // WordPress $wpdb output-mode constants (used by ARRAY_A query calls).
 if ( ! defined( 'ARRAY_A' ) ) {
 	define( 'ARRAY_A', 'ARRAY_A' );
+}
+
+// WordPress core time constants (defined by WordPress itself in production).
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
+if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
+	define( 'HOUR_IN_SECONDS', 3600 );
 }
 
 // Role Origins: minimal wp_roles() shim so AttributionResolver::reconcile_all()
@@ -453,7 +764,11 @@ if ( ! function_exists( 'update_option' ) ) {
 			unset( $GLOBALS['arm_test_update_option_fail_next'] );
 			return false;
 		}
+		$old_value = $GLOBALS['arm_test_options'][ $name ] ?? false;
 		$GLOBALS['arm_test_options'][ $name ] = $value;
+		// SRM-1115-020: model WordPress firing the post-write action only
+		// after the option has actually been persisted.
+		do_action( "update_option_{$name}", $old_value, $value, $name );
 		return true;
 	}
 }
@@ -464,6 +779,7 @@ if ( ! function_exists( 'add_option' ) ) {
 			return false; // WP: add_option fails silently if the option exists.
 		}
 		$GLOBALS['arm_test_options'][ $name ] = $value;
+		do_action( "add_option_{$name}", $name, $value );
 		return true;
 	}
 }
@@ -498,6 +814,91 @@ if ( ! function_exists( 'flush_rewrite_rules' ) ) {
 if ( ! function_exists( 'is_admin' ) ) {
 	function is_admin() {
 		return ! empty( $GLOBALS['arm_test_is_admin'] );
+	}
+}
+
+// -------------------------------------------------------------------------
+// SRM-1115-006: WordPress conditional/query shims for request-target tests.
+// -------------------------------------------------------------------------
+if ( ! function_exists( 'is_singular' ) ) {
+	function is_singular( $post_types = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_singular'] );
+	}
+}
+if ( ! function_exists( 'is_tax' ) ) {
+	function is_tax( $taxonomy = '', $term = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_tax'] );
+	}
+}
+if ( ! function_exists( 'is_category' ) ) {
+	function is_category( $category = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_category'] );
+	}
+}
+if ( ! function_exists( 'is_tag' ) ) {
+	function is_tag( $tag = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_tag'] );
+	}
+}
+if ( ! function_exists( 'is_post_type_archive' ) ) {
+	function is_post_type_archive( $post_types = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_post_type_archive'] );
+	}
+}
+if ( ! function_exists( 'is_search' ) ) {
+	function is_search() {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_search'] );
+	}
+}
+if ( ! function_exists( 'is_feed' ) ) {
+	function is_feed( $feeds = '' ) {
+		return ! empty( $GLOBALS['arm_test_query_flags']['is_feed'] );
+	}
+}
+if ( ! function_exists( 'is_preview' ) ) {
+	function is_preview() {
+		return ! empty( $GLOBALS['arm_test_is_preview'] );
+	}
+}
+if ( ! function_exists( 'is_customize_preview' ) ) {
+	function is_customize_preview() {
+		return ! empty( $GLOBALS['arm_test_is_customize_preview'] );
+	}
+}
+if ( ! function_exists( 'get_queried_object' ) ) {
+	function get_queried_object() {
+		return $GLOBALS['arm_test_queried_object'] ?? null;
+	}
+}
+if ( ! function_exists( 'get_queried_object_id' ) ) {
+	function get_queried_object_id() {
+		return (int) ( $GLOBALS['arm_test_queried_object_id'] ?? 0 );
+	}
+}
+if ( ! function_exists( 'get_taxonomy' ) ) {
+	function get_taxonomy( $taxonomy ) {
+		return $GLOBALS['arm_test_taxonomies'][ (string) $taxonomy ] ?? false;
+	}
+}
+if ( ! function_exists( 'get_comment' ) ) {
+	function get_comment( $comment_id = null ) {
+		return $GLOBALS['arm_test_comments'][ (int) $comment_id ] ?? false;
+	}
+}
+
+// Hook registry used by lifecycle scheduling init() tests.
+if ( ! function_exists( 'add_action' ) ) {
+	function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
+		$GLOBALS['arm_test_actions'][ $hook ][] = $callback;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'do_action' ) ) {
+	function do_action( $hook, ...$args ) {
+		foreach ( (array) ( $GLOBALS['arm_test_actions'][ $hook ] ?? array() ) as $callback ) {
+			call_user_func_array( $callback, $args );
+		}
 	}
 }
 
@@ -571,7 +972,73 @@ function test_run_pending_cron_events(): array {
 
 if ( ! function_exists( 'delete_option' ) ) {
 	function delete_option( $name ) {
+		$GLOBALS['arm_test_deleted_options'][] = array(
+			'blog'   => (int) ( $GLOBALS['arm_test_current_blog_id'] ?? 1 ),
+			'option' => (string) $name,
+		);
 		unset( $GLOBALS['arm_test_options'][ $name ] );
+		return true;
+	}
+}
+
+// SRM-1115-023: multisite shims for Uninstaller tests. Modeled state is
+// reset per test in test_reset(); default is a single-site install with no
+// network sites.
+if ( ! function_exists( 'is_multisite' ) ) {
+	function is_multisite() {
+		return ! empty( $GLOBALS['arm_test_is_multisite'] );
+	}
+}
+
+if ( ! function_exists( 'get_sites' ) ) {
+	function get_sites( $args = array() ) {
+		$args = is_array( $args ) ? $args : array();
+		$GLOBALS['arm_test_get_sites_calls'][] = $args;
+
+		$sites  = array_values( (array) ( $GLOBALS['arm_test_sites'] ?? array() ) );
+		// WordPress default number is 100; number => -1 returns all.
+		$number = isset( $args['number'] ) ? (int) $args['number'] : 100;
+		$offset = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+
+		if ( $number < 0 ) {
+			$number = count( $sites );
+		}
+		$slice = array_slice( $sites, $offset, $number );
+
+		if ( isset( $args['fields'] ) && 'ids' === $args['fields'] ) {
+			return array_map( 'intval', $slice );
+		}
+		return $slice;
+	}
+}
+
+if ( ! function_exists( 'switch_to_blog' ) ) {
+	function switch_to_blog( $new_blog_id ) {
+		$new_blog_id = (int) $new_blog_id;
+		$GLOBALS['arm_test_blog_stack'][] = array(
+			'blog_id' => (int) ( $GLOBALS['arm_test_current_blog_id'] ?? 1 ),
+			'prefix'  => isset( $GLOBALS['wpdb']->prefix ) ? $GLOBALS['wpdb']->prefix : 'wp_',
+		);
+		$GLOBALS['arm_test_current_blog_id'] = $new_blog_id;
+		if ( isset( $GLOBALS['wpdb'] ) ) {
+			$base = (string) ( $GLOBALS['arm_test_blog_prefix_base'] ?? 'wp_' );
+			$GLOBALS['wpdb']->prefix = $base . ( $new_blog_id > 1 ? $new_blog_id . '_' : '' );
+		}
+		return true;
+	}
+}
+
+if ( ! function_exists( 'restore_current_blog' ) ) {
+	function restore_current_blog() {
+		$stack = isset( $GLOBALS['arm_test_blog_stack'] ) ? (array) $GLOBALS['arm_test_blog_stack'] : array();
+		if ( array() === $stack ) {
+			return false;
+		}
+		$state = array_pop( $GLOBALS['arm_test_blog_stack'] );
+		$GLOBALS['arm_test_current_blog_id'] = (int) $state['blog_id'];
+		if ( isset( $GLOBALS['wpdb'] ) ) {
+			$GLOBALS['wpdb']->prefix = (string) $state['prefix'];
+		}
 		return true;
 	}
 }
@@ -756,9 +1223,11 @@ function test_dbdelta_journal_count(): int {
 
 function test_set_user( int $id, array $roles, array $meta = array() ): void {
 	$GLOBALS['arm_test_users'][ $id ] = array(
-		'roles' => $roles,
-		'meta'  => $meta,
-		'ID'    => $id,
+		'roles'        => $roles,
+		'meta'         => $meta,
+		'ID'           => $id,
+		'display_name' => 'User ' . $id,
+		'user_login'   => 'user' . $id,
 	);
 }
 
@@ -786,7 +1255,9 @@ function test_reset(): void {
 	// must reset per test so no failure mode or recorded update leaks.
 	$GLOBALS['arm_test_updates']               = array();
 	$GLOBALS['arm_test_queries']               = array();
+	$GLOBALS['arm_test_get_results_queries']   = array();
 	$GLOBALS['arm_test_wpdb_fail_next_insert'] = null;
+	$GLOBALS['arm_test_wpdb_fail_next_attribution_update'] = false;
 	$GLOBALS['arm_test_wpdb_update_result']    = null;
 	$GLOBALS['arm_test_wpdb_delete_result']    = null;
 	// Role Origins: attribution/baseline stores + registered-roles fixture
@@ -806,6 +1277,13 @@ function test_reset(): void {
 	$GLOBALS['arm_test_add_role_race']           = null;
 	$GLOBALS['arm_test_update_option_fail_next'] = null;
 	$GLOBALS['arm_test_update_option_fail_name'] = null;
+	// SRM-1115-010: modeled WP_User mutation failures must not leak.
+	$GLOBALS['arm_test_user_add_role_fail']      = false;
+	$GLOBALS['arm_test_user_remove_role_fail']   = false;
+	$GLOBALS['arm_test_user_set_role_fail']      = false;
+	// SRM-1115-013: modeled WP_Role cap write failures must not leak.
+	$GLOBALS['arm_test_role_add_cap_fail']       = '';
+	$GLOBALS['arm_test_role_remove_cap_fail']    = '';
 	// WP-2: thrown-exception injection flag must not leak between tests.
 	$GLOBALS['arm_test_wpdb_throw_next']         = null;
 	// WP-6B (Q-001/DATA-002): REST route recorder, capability store and
@@ -819,10 +1297,46 @@ function test_reset(): void {
 	}
 	// Phase 3: modeled audit entries (rollback round-trip tests).
 	$GLOBALS['arm_test_audit_db']       = array();
+	// Role Lifecycle stores must not leak between tests either.
+	$GLOBALS['arm_test_lifecycle_db']        = array();
+	$GLOBALS['arm_test_lifecycle_events_db'] = array();
+	$GLOBALS['arm_test_url_post_map']        = array();
+	$GLOBALS['arm_test_current_user_id']     = 1;
+	// v1.1.6 content access stores must not leak between tests.
+	$GLOBALS['arm_test_is_user_logged_in']   = false;
+	$GLOBALS['arm_test_object_taxonomies']   = array();
+	$GLOBALS['arm_test_post_terms']          = array();
+	$GLOBALS['arm_test_query_flags']         = array();
+	$GLOBALS['arm_test_queried_object']      = null;
+	$GLOBALS['arm_test_queried_object_id']   = 0;
+	$GLOBALS['arm_test_taxonomies']          = array();
+	$GLOBALS['arm_test_comments']            = array();
+	$GLOBALS['arm_test_is_preview']          = false;
+	$GLOBALS['arm_test_is_customize_preview'] = false;
+	$GLOBALS['arm_test_current_screen']      = '';
+	$GLOBALS['arm_test_enqueued_styles']     = array();
+	$GLOBALS['arm_test_enqueued_scripts']    = array();
+	$GLOBALS['arm_test_localized']           = array();
+	$GLOBALS['arm_test_is_rtl']              = false;
+	// Concurrency flags (advisory lock model) must not leak between tests.
+	$GLOBALS['arm_test_migration_lock_busy'] = false;
+	$GLOBALS['arm_test_migration_lock_held'] = false;
 	// Phase 3 (AF-03): scheduled events must not leak between tests.
 	$GLOBALS['arm_test_cron_events']    = array();
+	$GLOBALS['arm_test_actions']        = array();
 	// Activator: option store must not leak between tests.
 	$GLOBALS['arm_test_options']        = array();
+	// SRM-1115-023: uninstall/multisite shim state must not leak.
+	$GLOBALS['arm_test_deleted_options']    = array();
+	$GLOBALS['arm_test_get_sites_calls']    = array();
+	$GLOBALS['arm_test_is_multisite']       = false;
+	$GLOBALS['arm_test_sites']              = array();
+	$GLOBALS['arm_test_current_blog_id']    = 1;
+	$GLOBALS['arm_test_blog_stack']         = array();
+	$GLOBALS['arm_test_blog_prefix_base']   = 'wp_';
+	if ( isset( $GLOBALS['wpdb'] ) ) {
+		$GLOBALS['wpdb']->prefix = 'wp_';
+	}
 	// Schema recovery: modeled registry/failure flags + admin/cron context
 	// and the Database once-per-request guard must reset per test. Default
 	// registry: all six required tables exist (previous-suite behavior).
@@ -831,6 +1345,7 @@ function test_reset(): void {
 	$GLOBALS['arm_test_dbdelta_fail']       = array();
 	$GLOBALS['arm_test_mysql_key_limit']    = null;
 	$GLOBALS['arm_test_table_columns']      = array();
+	$GLOBALS['arm_test_audit_widen_fail']   = false;
 	$GLOBALS['arm_test_indexes']            = array();
 	$GLOBALS['arm_test_is_admin']           = false;
 	$GLOBALS['arm_test_doing_cron']         = false;

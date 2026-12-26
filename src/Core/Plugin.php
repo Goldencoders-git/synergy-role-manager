@@ -50,6 +50,12 @@ class Plugin {
 		// ----- Rule engine (conditional access enforcement) -----
 		RuleEngine::init();
 
+		// ----- Content access enforcement (v1.1.6) -----
+		// Front-end, REST and Media Library enforcement for the same rule
+		// store. One evaluator (ContentAccessEvaluator) serves enforcement,
+		// the Access Inspector and the Permission Simulator.
+		\SynergyRoleManager\Access\ContentAccessService::init();
+
 		// ----- Audit logging hooks for admin-made changes -----
 		AuditLogger::init();
 
@@ -60,6 +66,11 @@ class Plugin {
 		if ( is_admin() ) {
 			AdminMenu::init();
 		}
+
+		// ----- Role Lifecycle: scheduled expiration of time-limited roles -----
+		// The sweep runs from WP-Cron, not from a visitor's request, so an
+		// expiration does not depend on anyone opening the site at that moment.
+		\SynergyRoleManager\Lifecycle\RoleLifecycleService::init();
 
 		// ----- Scheduled cleanup of large/aging log tables -----
 		add_action( 'arm_daily_cleanup', array( '\SynergyRoleManager\Core\Cleanup', 'run' ) );
@@ -132,6 +143,13 @@ class Plugin {
 	public static function post_upgrade_reconcile(): void {
 		if ( ! wp_doing_cron() ) {
 			// The event is not remotely triggerable by page requests.
+			return;
+		}
+
+		// LICENSE GATE: post-upgrade attribution reconciliation is a
+		// License-Protected Feature. The upgrader itself is untouched - only
+		// this derived-data maintenance is refused while unlicensed.
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
 			return;
 		}
 

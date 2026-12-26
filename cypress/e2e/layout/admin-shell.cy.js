@@ -311,23 +311,35 @@ describe('Admin shell layout', () => {
 			expect(state.drawerDisplay, `${label}: docked drawer hidden`).to.eq('none');
 		}
 
-		// (4) The bar reserves exactly what the admin bar occupies, and nothing
-		// once that bar has scrolled out of view.
+		// (4) The bar never slides under the WordPress chrome above the shell,
+		// and reserves no dead band of its own.
+		//
+		// The bar is `position: sticky` INSIDE the shell, so at rest it sits at
+		// the shell's own top edge. That edge equals the admin bar's bottom only
+		// when nothing is rendered between them. WordPress draws its admin
+		// notices (#wpbody-content > .notice) exactly there, on any screen that
+		// has one, and the shell follows them - which is unchanged WordPress
+		// behaviour, not a plugin decision. So the contract asserted here is:
+		//  - the bar is never above the admin bar (never slides underneath it),
+		//  - the bar's top is max(admin bar bottom, shell top): the chrome edge
+		//    when the shell starts there, the shell's own edge otherwise, and
+		//    an already-stuck bar once the page has scrolled.
 		const barOnScreen =
 			state.adminBar &&
 			state.adminBar.display !== 'none' &&
 			state.adminBar.bottom > 0;
-		if (barOnScreen) {
-			expect(state.appBar.top, `${label}: app bar under the admin bar`).to.be.closeTo(
-				state.adminBar.bottom,
-				1
-			);
-		} else {
-			expect(
-				state.appBar.top,
-				`${label}: no dead band without a visible admin bar`
-			).to.be.at.most(1);
-		}
+		const chromeBottom = barOnScreen ? Math.max(state.adminBar.bottom, 0) : 0;
+		const expectedBarTop = Math.max(chromeBottom, Math.min(state.root.top, state.clientHeight));
+
+		expect(state.appBar.top, `${label}: app bar never under the admin bar`).to.be.at.least(
+			chromeBottom - 1
+		);
+		expect(
+			state.appBar.top,
+			barOnScreen
+				? `${label}: app bar rests on the chrome or the shell edge`
+				: `${label}: no dead band without a visible admin bar`
+		).to.be.closeTo(expectedBarTop, 1);
 	};
 
 	/**

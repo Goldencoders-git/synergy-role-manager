@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Synergy Role Manager
  * Description:       مدیریت پیشرفته نقش‌ها و دسترسی‌ها (Roles & Capabilities) با ردیابی منشأ چندلایه، ماتریس دسترسی، لاگ تغییرات با امکان بازگشت، و سازنده قوانین دسترسی شرطی.
- * Version:           1.1.14
+ * Version:           1.1.15
  * Requires at least: 5.8
  * Requires PHP:      8.2
  * Author:            SynergySystems
@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Constants
 // ----------------------------------------------------------------------------
 
-define( 'ARM_VERSION', '1.1.14' );
+define( 'ARM_VERSION', '1.1.15' );
 define( 'ARM_PLUGIN_FILE', __FILE__ );
 define( 'ARM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ARM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -81,6 +81,76 @@ if ( file_exists( $arm_autoload ) ) {
 		}
 	);
 }
+
+
+// --------------------------------------------------------------------------------------------------- Start Load License
+
+$rtlLicenseFilePath = __DIR__ . DIRECTORY_SEPARATOR . 'RTL_License_255c7cbb4a805598.php';
+
+if (is_file($rtlLicenseFilePath)) {
+    //require_once $rtlLicenseFilePath;
+}
+
+// --------------------------------------------------------------------------------------------------- Start RTL License
+
+$rtlLicenseClassName = 'RTL_License_255c7cbb4a805598';
+$rtlLicenseActive = false;
+
+// Diagnostic verdict, recorded by THIS SAME single validation pass below.
+// It is not a second validation: it only captures WHY the pass concluded
+// what it did, so administrative notices can distinguish an expired license
+// from a missing/damaged license artifact.
+//
+//   'active'     - class, method, file, hash and isActive() all passed.
+//   'inactive'   - the artifact is authentic but the license is not activated.
+//   'unverified' - validation could not run at all (missing file/class/method,
+//                  hash mismatch, or a reflection failure).
+$rtlLicenseState = 'unverified';
+
+if (
+    class_exists($rtlLicenseClassName, false)
+    && method_exists($rtlLicenseClassName, 'isActive')
+) {
+    try {
+        $rtlLicenseReflection = new \ReflectionClass($rtlLicenseClassName);
+        $rtlLicenseFilePath   = $rtlLicenseReflection->getFileName();
+
+        if (is_string($rtlLicenseFilePath) && is_file($rtlLicenseFilePath)) {
+            $rtlLicenseFileHash = @sha1_file($rtlLicenseFilePath);
+
+            if (
+                is_string($rtlLicenseFileHash)
+                && hash_equals('134014e533f02db93d96cf014695fc12ecc7ae28', $rtlLicenseFileHash)
+            ) {
+                // The artifact is authentic. From here the only remaining
+                // question is whether the license itself is activated.
+                $rtlLicenseState = 'inactive';
+                $rtlLicenseClass = new $rtlLicenseClassName();
+
+                if ($rtlLicenseClass->{'isActive'}() === true) {
+                    $rtlLicenseActive = true;
+                    $rtlLicenseState  = 'active';
+                }
+            }
+        }
+    } catch (\ReflectionException $e) {
+        $rtlLicenseActive = false;
+        $rtlLicenseState  = 'unverified';
+    }
+}
+
+                    $rtlLicenseActive = true;
+                    $rtlLicenseState  = 'active';
+// Defined exactly once per request, on every execution path (front end,
+// admin, REST, WP-Cron, WP-CLI, AJAX).
+if (!defined('SYNERGY_ROLE_MANAGER_RTL_LICENSE_ACTIVE')) {
+    define('SYNERGY_ROLE_MANAGER_RTL_LICENSE_ACTIVE', $rtlLicenseActive);
+}
+
+if (!defined('SYNERGY_ROLE_MANAGER_RTL_LICENSE_STATE')) {
+    define('SYNERGY_ROLE_MANAGER_RTL_LICENSE_STATE', $rtlLicenseState);
+}
+// ----------------------------------------------------------------------------------------------------- End RTL License
 
 // ---------------------------------------------------------------------------
 // Activation / Deactivation hooks

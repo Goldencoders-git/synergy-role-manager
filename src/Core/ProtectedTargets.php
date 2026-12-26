@@ -35,6 +35,32 @@ final class ProtectedTargets {
 		'promote_users',
 		'list_users',
 		'remove_users',
+		// SRM-1115-008: plugin/theme/network/user/core administration
+		// capabilities are never safe rule targets (no legitimate role-scoped
+		// rule needs to withhold them, and an unscoped rule would lock out
+		// administrators).
+		'delete_plugins',
+		'edit_plugins',
+		'install_plugins',
+		'update_plugins',
+		'delete_themes',
+		'edit_themes',
+		'install_themes',
+		'update_themes',
+		'switch_themes',
+		'edit_theme_options',
+		'manage_network',
+		'manage_sites',
+		'create_sites',
+		'delete_sites',
+		'setup_network',
+		'update_core',
+		'export',
+		'import',
+		'unfiltered_html',
+		'unfiltered_upload',
+		'edit_dashboard',
+		'customize',
 	);
 
 	/**

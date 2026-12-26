@@ -72,9 +72,9 @@ class OwnedRoleRegistry {
 	 * @param string $display_name Optional display name captured as context.
 	 * @return void
 	 */
-	public static function register( string $role_key, string $display_name = '' ): void {
+	public static function register( string $role_key, string $display_name = '' ): bool {
 		if ( '' === $role_key ) {
-			return;
+			return false;
 		}
 
 		$registry = self::read();
@@ -95,7 +95,21 @@ class OwnedRoleRegistry {
 			'registered_at' => gmdate( 'Y-m-d H:i:s' ),
 		);
 
-		update_option( self::OPTION, $registry, false );
+		// SRM-1115-020: propagate the option-write result instead of
+		// discarding it; a failed lease write must be visible to the caller
+		// (which verifies ownership/generation before reporting success).
+		if ( false === update_option( self::OPTION, $registry, false ) ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] Ownership registry: FAILED to persist the lease for role "%s" into option %s. The role is NOT registered as ARM-owned.',
+					$role_key,
+					self::OPTION
+				)
+			);
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -254,11 +268,11 @@ class OwnedRoleRegistry {
 	 * @param string $role_key
 	 * @return void
 	 */
-	public static function unregister( string $role_key ): void {
+	public static function unregister( string $role_key ): bool {
 		$registry = self::read();
 
 		if ( ! array_key_exists( $role_key, $registry ) ) {
-			return;
+			return true;
 		}
 
 		$released        = is_array( $registry['__released'] ?? null ) ? $registry['__released'] : array();
@@ -271,7 +285,20 @@ class OwnedRoleRegistry {
 		unset( $registry[ $role_key ] );
 		$registry['__released'] = $released;
 
-		update_option( self::OPTION, $registry, false );
+		// SRM-1115-020: propagate the release write result; a failed write
+		// leaves the live lease intact and the caller/operator must know.
+		if ( false === update_option( self::OPTION, $registry, false ) ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] Ownership registry: FAILED to persist the release of role "%s" into option %s. The live lease was not released on disk.',
+					$role_key,
+					self::OPTION
+				)
+			);
+			return false;
+		}
+
+		return true;
 	}
 
 	/**

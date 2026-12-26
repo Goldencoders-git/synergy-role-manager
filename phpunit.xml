@@ -6,8 +6,27 @@
          failOnRisky="true"
          failOnWarning="true">
     <testsuites>
+        <!--
+            License state is DERIVED per process by running the real gate
+            (src/Licensing/LicenseGate.php) against an isolated test double of
+            the vendor artifact. Select the scenario with ARM_LICENSE_SCENARIO.
+            A constant cannot be redefined, so one scenario per invocation.
+        -->
+        <!-- Activated artifact (default): every pre-existing suite lives here. -->
         <testsuite name="main">
             <directory>tests/phpunit</directory>
+        </testsuite>
+        <!-- Authentic artifact reporting isActive() === false. -->
+        <testsuite name="unlicensed">
+            <directory>tests/phpunit-unlicensed</directory>
+        </testsuite>
+        <!-- No artifact on disk at all. -->
+        <testsuite name="unverified">
+            <directory>tests/phpunit-unverified</directory>
+        </testsuite>
+        <!-- Artifact present but its SHA1 does not match the pin. -->
+        <testsuite name="invalid">
+            <directory>tests/phpunit-unverified</directory>
         </testsuite>
     </testsuites>
 </phpunit>

@@ -27,6 +27,9 @@ import PageHeader from '../components/common/PageHeader';
 // WP-6B (UI-003): the dashboard must render a diagnosable error state when
 // every data source fails, and an explicit warning banner when only some do.
 import { LoadingState, ErrorState } from '../components/common/StateViews';
+// License-Protected Features are hidden from the dashboard while unlicensed;
+// Core counters (roles, capabilities, users) stay available.
+import LicenseNotice from '../components/common/LicenseNotice';
 
 // Central boolean-like normalization: the REST API / database may deliver
 // is_active as true, 1, "1", "0", 0 or false. String "0" is TRUTHY in JS
@@ -157,7 +160,17 @@ function RoleDistributionCard({ roles }) {
 								const pct = max > 0 ? Math.max((count / max) * 100, 2) : 0;
 								return (
 									<Box key={role.role_key} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-										<Typography variant="body2" noWrap sx={{ width: '38%', flexShrink: 0 }}>
+										<Typography
+											variant="body2"
+											title={role.display_name}
+											data-testid={`distribution-label-${role.role_key}`}
+											sx={{
+												width: '38%',
+												flexShrink: 0,
+												overflowWrap: 'anywhere',
+												lineHeight: 1.3,
+											}}
+										>
 											{role.display_name}
 										</Typography>
 										<Box
@@ -358,27 +371,27 @@ export default function DashboardPage() {
 	const capabilities = useStoreState((s) => s.capabilities.items);
 	const fetchCapabilities = useStoreActions((a) => a.capabilities.fetchAll);
 
-	const auditItems = useStoreState((s) => s.audit.items);
-	const auditTotal = useStoreState((s) => s.audit.total);
-	const fetchAudit = useStoreActions((a) => a.audit.fetchEntries);
+	const auditPreviewItems = useStoreState((s) => s.audit.previewItems);
+	const auditPreviewTotal = useStoreState((s) => s.audit.previewTotal);
+	const fetchAuditPreview = useStoreActions((a) => a.audit.fetchPreview);
 
 	const rules = useStoreState((s) => s.rules.items);
 	const fetchRules = useStoreActions((a) => a.rules.fetchAll);
 
 	const loading = useStoreState(
-		(s) => s.roles.loading || s.capabilities.loading || s.audit.loading || s.rules.loading
+		(s) => s.roles.loading || s.capabilities.loading || s.audit.previewLoading || s.rules.loading
 	);
 
 	// WP-6B (UI-003): each store already records its error; the page ignored
 	// them, so a failed dashboard render silently showed zeros as real data.
 	const rolesError = useStoreState((s) => s.roles.error);
 	const capabilitiesError = useStoreState((s) => s.capabilities.error);
-	const auditError = useStoreState((s) => s.audit.error);
+	const auditError = useStoreState((s) => s.audit.previewError);
 	const rulesError = useStoreState((s) => s.rules.error);
 	const failedImports = [
 		{ error: rolesError, fetch: fetchRoles },
 		{ error: capabilitiesError, fetch: fetchCapabilities },
-		{ error: auditError, fetch: () => fetchAudit({ page: 1, per_page: 5 }) },
+		{ error: auditError, fetch: () => fetchAuditPreview({ page: 1, per_page: 5 }) },
 		{ error: rulesError, fetch: fetchRules },
 	].filter((source) => Boolean(source.error));
 	const firstError = failedImports.length > 0 ? failedImports[0].error : null;
@@ -386,7 +399,7 @@ export default function DashboardPage() {
 	useEffect(() => {
 		fetchRoles();
 		fetchCapabilities();
-		fetchAudit({ page: 1, per_page: 5 });
+		fetchAuditPreview({ page: 1, per_page: 5 });
 		fetchRules();
 	}, []);
 
@@ -402,18 +415,19 @@ export default function DashboardPage() {
 		failedImports.length === 4 &&
 		roles.length === 0 &&
 		capabilities.length === 0 &&
-		auditItems.length === 0 &&
+		auditPreviewItems.length === 0 &&
 		rules.length === 0
 	) {
 		return (
 			<Box>
 				<PageHeader title={t('dashboard.title')} description={t('dashboard.welcomeMessage')} />
+			<LicenseNotice />
 				<ErrorState
 					message={firstError}
 					onRetry={() => {
 						fetchRoles();
 						fetchCapabilities();
-						fetchAudit({ page: 1, per_page: 5 });
+						fetchAuditPreview({ page: 1, per_page: 5 });
 						fetchRules();
 					}}
 				/>
@@ -425,13 +439,15 @@ export default function DashboardPage() {
 	// fixes the stat permanently reading 0 when the API returns strings.
 	const activeRulesCount = rules.filter((r) => normalizeBool(r.is_active)).length;
 
-	// auditTotal is the paginated total from AuditController (all recorded
-	// entries), not the length of the 5-entry preview shown below.
-	const recentChangesValue = typeof auditTotal === 'number' ? auditTotal : auditItems.length;
+	// auditPreviewTotal is the paginated total from AuditController (all
+	// recorded entries), not the length of the 5-entry preview shown below.
+	const recentChangesValue =
+		typeof auditPreviewTotal === 'number' ? auditPreviewTotal : auditPreviewItems.length;
 
 	return (
 		<Box>
 			<PageHeader title={t('dashboard.title')} description={t('dashboard.welcomeMessage')} />
+			<LicenseNotice />
 
 			{/* WP-6B (UI-003, partial failure): when some data sources failed,
 			    the cards that did load stay visible, but the missing pieces are
@@ -490,7 +506,7 @@ export default function DashboardPage() {
 					<RoleDistributionCard roles={roles} />
 				</Grid>
 				<Grid size={{ xs: 12, md: 5 }}>
-					<RecentActivityCard entries={auditItems} />
+					<RecentActivityCard entries={auditPreviewItems} />
 				</Grid>
 
 				<Grid size={{ xs: 12 }}>

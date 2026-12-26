@@ -6,6 +6,7 @@ import attributionModel from './attributionModel';
 import auditModel from './auditModel';
 import rulesModel from './rulesModel';
 import settingsModel from './settingsModel';
+import lifecycleModel from './lifecycleModel';
 
 const storeModel = {
 	roles: rolesModel,
@@ -15,6 +16,7 @@ const storeModel = {
 	audit: auditModel,
 	rules: rulesModel,
 	settings: settingsModel,
+	lifecycle: lifecycleModel,
 };
 
 const store = createStore(storeModel);

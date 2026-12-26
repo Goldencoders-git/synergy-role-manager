@@ -60,6 +60,39 @@ export const rulesApi = {
 };
 
 // ---------------------------------------------------------------------
+// Role Lifecycle (time-limited role assignments)
+// ---------------------------------------------------------------------
+export const lifecycleApi = {
+	list: (params) => apiClient.get('/lifecycles', { params }).then((r) => r.data),
+	users: (search, page = 1, perPage = 50) =>
+		apiClient
+			.get('/lifecycles/users', { params: { search, page, per_page: perPage } })
+			.then((r) => r.data),
+	create: (payload) => apiClient.post('/lifecycles', payload).then((r) => r.data),
+	renew: (id, payload) => apiClient.post(`/lifecycles/${id}/renew`, payload).then((r) => r.data),
+	cancel: (id) => apiClient.delete(`/lifecycles/${id}`).then((r) => r.data),
+	events: (id) => apiClient.get(`/lifecycles/${id}/events`).then((r) => r.data),
+	sweep: () => apiClient.post('/lifecycles/sweep').then((r) => r.data),
+	settings: () => apiClient.get('/lifecycles/settings').then((r) => r.data),
+	updateSettings: (payload) => apiClient.put('/lifecycles/settings', payload).then((r) => r.data),
+};
+
+// ---------------------------------------------------------------------
+// Access Inspector
+// ---------------------------------------------------------------------
+export const inspectorApi = {
+	inspect: (payload) => apiClient.post('/access-inspector', payload).then((r) => r.data),
+	compare: (url) => apiClient.post('/access-inspector/compare', { url }).then((r) => r.data),
+};
+
+// ---------------------------------------------------------------------
+// Permission Simulator (read-only; the server never persists a simulation)
+// ---------------------------------------------------------------------
+export const simulatorApi = {
+	simulate: (payload) => apiClient.post('/simulator', payload).then((r) => r.data),
+};
+
+// ---------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------
 export const settingsApi = {

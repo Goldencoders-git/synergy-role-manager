@@ -3,6 +3,17 @@
 		"title": "Synergy Advanced Role Manager",
 		"subtitle": "Manage roles, capabilities and conditional rules"
 	},
+	"license": {
+		"lockedTitle": "License-protected feature",
+		"lockedGeneric": "This section requires an active RTL license. Your existing data has not been removed.",
+		"lockedRules": "Creating and editing rules requires an active license. Existing rules keep enforcing.",
+		"lockedAudit": "Viewing and rolling back the audit log requires an active license. Change logging continues.",
+		"lockedAttribution": "Viewing and editing role provenance requires an active license.",
+		"lockedSettings": "These settings are read-only in the current license state.",
+		"statusActive": "License active",
+		"statusInactive": "License inactive",
+		"statusUnverified": "License could not be verified"
+	},
 	"nav": {
 		"dashboard": "Dashboard",
 		"matrix": "Permission Matrix",
@@ -10,6 +21,9 @@
 		"attribution": "Source Attribution",
 		"audit": "Audit Log",
 		"rules": "Rule Builder",
+		"lifecycle": "Role Lifecycle",
+		"inspector": "Access Inspector",
+		"simulator": "Permission Simulator",
 		"settings": "Settings",
 		"guide": "User Guide"
 	},
@@ -38,6 +52,13 @@
 		"unsavedChanges": "Unsaved changes",
 		"retry": "Retry",
 		"menu": "Menu",
+		"paginationFirst": "Go to first page",
+		"paginationPrevious": "Go to previous page",
+		"paginationNext": "Go to next page",
+		"paginationLast": "Go to last page",
+		"paginationPage": "Go to page {{page}}",
+		"paginationPageCurrent": "page {{page}}",
+		"paginationNavigation": "pagination navigation",
 		"unknownApiError": "Unknown server communication error"
 	},
 	"dashboard": {
@@ -146,10 +167,20 @@
 		"addEntryItemType": "Item type",
 		"addEntryItemKey": "Item key",
 		"addEntryRoleKey": "Related role",
+		"itemTypes": {
+			"role": "Role",
+			"capability": "Capability"
+		},
 		"addEntrySuccess": "Entry recorded",
 		"emptyResolved": "No source attribution resolved yet. Use \"Re-run reconciliation\" above; if this plugin was activated before this version, re-activating it will also populate the table.",
 		"emptyBaseline": "The core baseline is empty. It is captured the first time this plugin is activated.",
-		"baselineFetchFailed": "Failed to load the core baseline"
+		"baselineFetchFailed": "Failed to load the core baseline",
+		"paginationRowsPerPage": "Rows per page:",
+		"paginationRange": "{{from}}–{{to}} of {{total}}",
+		"paginationFirst": "Go to first page",
+		"paginationPrevious": "Go to previous page",
+		"paginationNext": "Go to next page",
+		"paginationLast": "Go to last page"
 	},
 	"audit": {
 		"title": "Audit Log",
@@ -205,6 +236,8 @@
 		"advancedComingSoon": "A visual builder and advanced conditions are coming in a future version",
 		"ruleSaved": "Rule saved successfully",
 		"ruleDeleted": "Rule deleted successfully",
+		"reorderRolledBack": "Reordering failed; the earlier priority change was rolled back.",
+		"reorderRollbackFailed": "Reordering failed and could not be fully rolled back; the list was refreshed from the server.",
 		"deleteConfirm": "Delete rule \"{{name}}\"?",
 		"empty": "No rules defined yet",
 		"noCapabilityMatch": "No capability found",
@@ -217,14 +250,26 @@
 			"ipRequired": "Enter at least one IP address.",
 			"ipInvalid": "Invalid IP address: {{value}}",
 			"metaKeyRequired": "A metadata key is required.",
-			"typeInvalid": "Invalid condition type."
+			"typeInvalid": "Invalid condition type.",
+			"rolesRequired": "Select at least one role.",
+			"userIdsRequired": "Enter at least one valid user ID.",
+			"loginStateInvalid": "Select a login state.",
+			"postTypesRequired": "Enter at least one content type.",
+			"postIdsRequired": "Enter at least one valid content ID.",
+			"taxonomyRequired": "Enter a taxonomy name."
 		},
 		"ownershipHelper": "This condition matches when the acting user owns the current content object (a post). No additional field is needed for this condition type.",
 		"conditionTypes": {
 			"time": "Time range",
 			"ip": "IP address",
 			"ownership": "Content ownership",
-			"user_meta": "User metadata"
+			"user_meta": "User metadata",
+			"role": "User role",
+			"user_identity": "Specific user",
+			"login_state": "Login state",
+			"content_type": "Content type",
+			"content_item": "Specific content item",
+			"taxonomy": "Category / taxonomy"
 		},
 		"fields": {
 			"startTime": "Start time",
@@ -241,7 +286,19 @@
 			"metaValue": "Value",
 			"operatorEquals": "Equals",
 			"operatorNotEquals": "Not equals",
-			"operatorContains": "Contains"
+			"operatorContains": "Contains",
+			"roles": "Roles",
+			"roleMatch": "Match",
+			"roleMatchAny": "Any selected role",
+			"roleMatchAll": "Every selected role",
+			"userIds": "User IDs (comma separated)",
+			"loginState": "Login state",
+			"loginAuthenticated": "Logged-in user",
+			"loginAnonymous": "Anonymous visitor",
+			"postTypes": "Content types (comma separated)",
+			"postIds": "Content IDs (comma separated)",
+			"taxonomyName": "Taxonomy name",
+			"termIds": "Term IDs (optional, comma separated)"
 		},
 		"weekdays": {
 			"0": "Sunday",
@@ -254,10 +311,115 @@
 		},
 		"lockoutGuardWarning": "Critical capabilities (such as manage_options, activate_plugins and read) can never be targeted by rules so administrators always retain site access. For emergency recovery, define the ARM_DISABLE_RULES constant in wp-config.php."
 	},
+	"lifecycle": {
+		"title": "Role Lifecycle",
+		"description": "Assign a role for a limited time and let the server remove it when it expires",
+		"newAssignment": "New time-limited assignment",
+		"runSweep": "Process expired now",
+		"sweepResult": "Sweep finished: {{expired}} processed, {{skipped}} skipped, {{failed}} failed.",
+		"sweepLocked": "Another sweep is already running; this request did not process assignments.",
+		"noUsers": "No matching users",
+		"usersLoadError": "Users could not be loaded",
+		"loadMoreUsers": "Load more users",
+		"behaviorNote": "When an assignment expires:",
+		"behaviorRemove": "only that role is removed. Every other role stays as it is.",
+		"behaviorRestore": "the role set from before the assignment is restored, but only when nobody changed the user's roles since then.",
+		"expiringNote": "Assignments are marked expiring {{days}} day(s) before their end date.",
+		"cronNote": "WordPress runs the sweep on a schedule, but only when the site receives traffic. A role can stay assigned until the next sweep, usually within one hour. The time is not exact, and opening this page does not remove roles.",
+		"behaviorLabel": "Expiration behavior",
+		"behaviorRemoveOption": "Remove only the assigned role",
+		"behaviorRestoreOption": "Restore the previous role set (when unchanged)",
+		"expiringDaysLabel": "Expiring warning (days)",
+		"settingsSaved": "Lifecycle settings saved",
+		"filterStatus": "Filter by status",
+		"statusAll": "All statuses",
+		"statusLabel": "Status",
+		"status": {
+			"active": "Active",
+			"expiring": "Expiring soon",
+			"expired": "Expired",
+			"cancelled": "Cancelled"
+		},
+		"user": "User",
+		"role": "Role",
+		"expiresLocal": "Expires (site time)",
+		"daysLeft": "{{days}} day(s) left",
+		"days": "Days",
+		"renew": "Renew or extend",
+		"cancel": "Cancel assignment",
+		"cancelConfirm": "Cancel the {{role}} assignment for {{user}}? Only that role is removed.",
+		"cancelled": "Assignment cancelled",
+		"assigned": "Role assigned for the selected period",
+		"renewed": "Assignment extended",
+		"assign": "Assign",
+		"empty": "No time-limited role assignments yet",
+		"expiryMode": "Ends after",
+		"modeDuration": "A number of days",
+		"modeDate": "A specific date",
+		"durationDays": "Duration (days)",
+		"durationInvalid": "Duration must be a whole number between 1 and 3650 days.",
+		"expiryDate": "End date",
+		"dateHint": "The role stays assigned until the end of the selected day, in the site timezone.",
+		"currentExpiry": "Current end: {{date}}",
+		"extendDays": "Extend by (days)",
+		"history": "Lifecycle history",
+		"noEvents": "No events recorded yet",
+		"events": {
+			"assigned": "Assigned",
+			"renewed": "Renewed",
+			"expired": "Expired",
+			"restored": "Previous roles restored",
+			"cancelled": "Cancelled"
+		}
+	},
+	"inspector": {
+		"title": "Access Inspector",
+		"description": "Check why a role or user can or cannot reach a page, and where to change it",
+		"url": "Page URL",
+		"urlPlaceholder": "https://example.com/some-page/",
+		"subjectRole": "Role",
+		"subjectUser": "User",
+		"selectRole": "Select a role",
+		"selectUser": "Select a user",
+		"run": "Inspect",
+		"compareRoles": "Compare roles",
+		"empty": "Enter a URL and choose a role or user to inspect access",
+		"overall": {
+			"allowed": "Allowed",
+			"denied": "Denied",
+			"inconclusive": "Not conclusively determined",
+			"allowedShort": "Allowed"
+		},
+		"overallHint": {
+			"allowed": "Every check this tool could perform allows access. This does not prove that other code cannot restrict it.",
+			"denied": "At least one checked source denies access to this subject.",
+			"inconclusive": "Some relevant restriction depends on the request or on code this tool cannot see."
+		},
+		"subjectAndTarget": "Subject and target",
+		"subjectLabel": "Subject",
+		"urlLabel": "URL",
+		"targetLabel": "Resolved target",
+		"checks": "Checks performed",
+		"results": {
+			"allow": "Allow",
+			"deny": "Deny",
+			"inconclusive": "Inconclusive",
+			"not_applicable": "Not applicable"
+		},
+		"limitations": "What this tool cannot see",
+		"whereToChange": "Where to change it",
+		"comparisonTitle": "Role comparison",
+		"comparisonHint": "The same URL inspected for every role. Use it to see which roles differ and where to adjust the configuration.",
+		"roleColumn": "Role",
+		"overallColumn": "Result",
+		"checksColumn": "Denying checks",
+		"denyingChecks": "denying check(s)"
+	},
 	"settings": {
 		"title": "Settings",
 		"backtraceRetention": "Backtrace log retention (days)",
 		"snapshotRetention": "Snapshot retention (days)",
+		"retentionMin": "Retention must be 0 or more days.",
 		"enableBacktrace": "Enable precise call tracking",
 		"enableBacktraceHint": "Disabling this can slightly improve performance, but reduces source attribution accuracy",
 		"settingsSaved": "Settings saved successfully"
@@ -368,6 +530,30 @@
 					{ "file": "roles-create", "caption": "Create new role dialog with the role key and display name fields." }
 				]
 			},
+			"lifecycle": {
+				"title": "Role Lifecycle",
+				"purpose": "Role Lifecycle assigns a role to a user for a limited time and removes it again when the period ends. The role is granted through WordPress as usual; this page only schedules and tracks its expiration.",
+				"controls": [
+					"New time-limited assignment: choose a user, a role, and whether the assignment ends after a number of days or on a specific date.",
+					"Duration (days) or End date: the period after which the role expires. Whole days must be between 1 and 3650; a date ends at the end of that day in the site timezone.",
+					"Expiration behavior: remove only the assigned role, or restore the previous role set when nobody has changed the user's roles since the assignment.",
+					"Expiring warning (days): how many days before expiry an assignment is marked Expiring soon.",
+					"Process expired now: runs the expiration sweep immediately instead of waiting for the next WordPress schedule.",
+					"Filter by status: show all assignments, or only Active, Expiring soon, Expired or Cancelled ones.",
+					"Renew or extend: add days to an active assignment from the current end date.",
+					"Cancel assignment: remove only that role immediately, after a confirmation.",
+					"Lifecycle history: recorded assignment, renewal, expiration, restoration and cancellation events."
+				],
+				"steps": [
+					"Press New time-limited assignment.",
+					"Select the user and the role, then choose a number of days or a specific end date and press Assign.",
+					"Choose the expiration behavior and expiring warning in days, then save the settings if you want a different default.",
+					"Use Renew or extend to give an assignment more time, or Cancel assignment to remove it early.",
+					"Press Process expired now when you do not want to wait for the scheduled sweep; expired assignments are then handled."
+				],
+				"note": "Expiration depends on the WordPress schedule, which only runs when the site receives traffic, so a role can remain assigned until the next sweep, usually within one hour. Opening this page never removes roles. If restoring the previous set is selected but the user's roles changed after the assignment, the server does not overwrite those changes.",
+				"screenshots": []
+			},
 			"attribution": {
 				"title": "Source Attribution",
 				"purpose": "Source attribution explains what created each role and capability: WordPress core, a plugin, a theme, a must-use plugin or a manual action. It also lets you correct wrong classifications.",
@@ -413,6 +599,48 @@
 				"screenshots": [
 					{ "file": "audit", "caption": "Audit log table with action, item, user and rollback controls." }
 				]
+			},
+			"inspector": {
+				"title": "Access Inspector",
+				"purpose": "Access Inspector explains why a role or user can or cannot reach a page. It reports the checks it actually performed and points to where a restriction can be changed, without claiming to see code it cannot inspect.",
+				"controls": [
+					"Page URL: the address on this site to inspect.",
+					"Subject: choose Role or User, then pick the role or search for the user.",
+					"Inspect: checks WordPress content visibility, capability membership and the Synergy rules that can be evaluated for that subject.",
+					"Compare roles: runs the same URL check for every role and shows one row per role with its overall result and number of denying checks.",
+					"Checks performed: each allow, deny, inconclusive or not applicable result with its source and explanation.",
+					"What this tool cannot see: limitations, for example restrictions registered by code outside the plugin.",
+					"Where to change it: links to the matching management page, such as the Rule Builder."
+				],
+				"steps": [
+					"Enter a page URL on this site.",
+					"Choose Role or User and select the subject to inspect.",
+					"Press Inspect to see the overall decision, each check and the suggested place to change the configuration.",
+					"Press Compare roles to compare that URL across all roles and spot which roles differ."
+				],
+				"note": "A result of Allowed means every check this tool could perform allows access; it does not prove that other code cannot restrict the page. Inconclusive means a relevant restriction depends on the request or on code this tool cannot see. WordPress has no central registry of URL permissions, so only the checks listed are claimed.",
+				"screenshots": []
+			},
+			"simulator": {
+				"title": "Permission Simulator",
+				"purpose": "Permission Simulator shows what access a role or user has now and what it would be after a hypothetical change. It is read-only: nothing is saved or modified.",
+				"controls": [
+					"Subject: choose Role or User, then select the role or user to simulate.",
+					"Target content: enter a content ID or a URL on this site to evaluate the request.",
+					"Hypothetical change: add or remove roles, add or remove capabilities, and optionally add one hypothetical new rule with its target, value and action.",
+					"Run simulation: evaluates the current and hypothetical decisions with the server's shared evaluator.",
+					"Current access and Hypothetical access: the decision, the deciding rule (if any), runtime conditions and the roles used.",
+					"Differences: what changed between the two decisions, such as access, roles or capabilities.",
+					"Limitations: why the result cannot be conclusive for this request."
+				],
+				"steps": [
+					"Choose the subject type and select the role or user.",
+					"Enter a content ID or a URL on this site.",
+					"Add any hypothetical roles, capabilities or rule you want to test, then press Run simulation.",
+					"Compare the Current access and Hypothetical access cards and read the Differences and Limitations panels."
+				],
+				"note": "The simulator never saves a role, capability or rule. Results describe the shared evaluator's decision for the supplied target; content restrictions enforced by other code are outside what it can see.",
+				"screenshots": []
 			},
 			"rules": {
 				"title": "Rule Builder",
@@ -463,5 +691,91 @@
 				]
 			}
 		}
+	},
+	"contentAccess": {
+		"whatIsControlled": "What this rule controls",
+		"targetType": "Rule target",
+		"targetValue": "Target value",
+		"targetTypes": {
+			"capability": "A capability",
+			"post_type": "A content type",
+			"post": "A single content item",
+			"taxonomy": "A category or taxonomy",
+			"media": "The Media Library"
+		},
+		"postTypeValue": "Content type slug, for example post, page or a custom type",
+		"postIdValue": "Content ID",
+		"taxonomyValue": "Taxonomy, optionally with a term: category or category:5",
+		"mediaValue": "Attachment ID (leave empty for every media item)",
+		"who": "Who it applies to",
+		"when": "When it applies",
+		"then": "What happens",
+		"matchLogicHint": "With AND every condition must match. With OR one matching condition is enough.",
+		"conditionsEmpty": "No conditions yet. A rule without conditions applies to every request that matches its target.",
+		"moveUp": "Move up",
+		"moveDown": "Move down",
+		"duplicate": "Duplicate",
+		"priorityHint": "Lower numbers are evaluated first.",
+		"actionRedirect": "Redirect to another page",
+		"actionMessage": "Show a restriction message",
+		"redirectUrl": "Redirect URL",
+		"messageText": "Restriction message",
+		"actions": {
+			"allow": "Allow (only if matched)",
+			"deny": "Deny access",
+			"redirect": "Redirect",
+			"message": "Show a message"
+		},
+		"summary": "Summary",
+		"summaryEmpty": "Choose a target and, optionally, conditions to see the readable summary.",
+		"summaryText": "{{action}} {{target}} when {{conditions}}",
+		"summaryNoConditions": "no condition is set",
+		"and": "and",
+		"or": "or",
+		"serverNote": "Content rules are enforced on the server for pages, archives, search results, REST requests and the Media Library. The file URL of an upload is not protected by this plugin."
+	},
+	"simulator": {
+		"title": "Permission Simulator",
+		"description": "Compare current access with a hypothetical change. Nothing is saved or modified.",
+		"subjectType": "Subject",
+		"role": "Role",
+		"user": "User",
+		"target": "Target content",
+		"postId": "Content ID",
+		"url": "or a URL on this site",
+		"hypothetical": "Hypothetical change",
+		"addRoles": "Add roles",
+		"removeRoles": "Remove roles",
+		"addCapabilities": "Add capabilities",
+		"removeCapabilities": "Remove capabilities",
+		"hypotheticalRule": "Hypothetical new rule",
+		"ruleTargetType": "Target",
+		"ruleTargetValue": "Value",
+		"ruleAction": "Action",
+		"run": "Run simulation",
+		"current": "Current access",
+		"hypotheticalResult": "Hypothetical access",
+		"differences": "Differences",
+		"noDifferences": "No difference: the hypothetical change does not alter this decision.",
+		"comments": "Comments",
+		"readOnlyNote": "Read-only: the simulator never saves a role, capability or rule.",
+		"limitations": "Limitations",
+		"empty": "Choose a subject and a target, then run the simulation.",
+		"results": {
+			"allowed": "Allowed",
+			"restricted": "Restricted",
+			"no_rule": "No rule decides",
+			"inconclusive": "Inconclusive"
+		},
+		"differencesKinds": {
+			"access": "Access decision",
+			"role_added": "Role added",
+			"role_removed": "Role removed",
+			"capability_added": "Capability added",
+			"capability_removed": "Capability removed"
+		},
+		"ruleSource": "Decided by rule \"{{name}}\" (priority {{priority}}).",
+		"noRule": "No content rule decides this request, so WordPress behavior applies.",
+		"hypotheticalTag": "hypothetical"
 	}
 }

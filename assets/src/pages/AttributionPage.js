@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
 	Box,
 	Paper,
@@ -7,6 +7,7 @@ import {
 	TableRow,
 	TableCell,
 	TableBody,
+	TablePagination,
 	Button,
 	Tabs,
 	Tab,
@@ -29,6 +30,69 @@ import PageHeader from '../components/common/PageHeader';
 import { LoadingState, EmptyState, ErrorState } from '../components/common/StateViews';
 import SourceChip from '../components/common/SourceChip';
 import ResponsiveTable from '../components/common/ResponsiveTable';
+import LicenseNotice from '../components/common/LicenseNotice';
+import { readLicenseState } from '../licensing';
+
+function itemTypeLabel(type, t) {
+	if (type === 'role' || type === 'capability') {
+		return t(`attribution.itemTypes.${type}`);
+	}
+	return type || '';
+}
+
+const DEFAULT_ROWS_PER_PAGE = 25;
+const ROWS_PER_PAGE_OPTIONS = [10, 25, 50];
+
+/**
+ * Client-side pagination for the attribution tables (F-11). The REST
+ * contract returns the full dataset (used for record counts and the
+ * reconcile/override flows); pagination bounds the rendered DOM rows and the
+ * page height without changing which records exist or their order.
+ */
+function AttributionPagination({
+	count,
+	page,
+	rowsPerPage,
+	onPageChange,
+	onRowsPerPageChange,
+	testId,
+}) {
+	const { t } = useTranslation();
+
+	return (
+		<Box
+			data-testid={testId}
+			sx={{ borderTop: 1, borderColor: 'divider', maxWidth: '100%', overflowX: 'auto' }}
+		>
+			<TablePagination
+				component="div"
+				count={count}
+				page={page}
+				rowsPerPage={rowsPerPage}
+				rowsPerPageOptions={ROWS_PER_PAGE_OPTIONS}
+				onPageChange={(_, nextPage) => onPageChange(nextPage)}
+				onRowsPerPageChange={onRowsPerPageChange}
+				labelRowsPerPage={t('attribution.paginationRowsPerPage')}
+				labelDisplayedRows={({ from, to, count: total }) =>
+					t('attribution.paginationRange', { from, to, total })
+				}
+				getItemAriaLabel={(type) => t(`attribution.pagination${type.charAt(0).toUpperCase()}${type.slice(1)}`)}
+				SelectProps={{ inputProps: { 'aria-label': t('attribution.paginationRowsPerPage') } }}
+				sx={{
+					'& .MuiTablePagination-toolbar': {
+						flexWrap: 'wrap',
+						justifyContent: 'flex-end',
+						rowGap: 0.5,
+						px: { xs: 1, sm: 2 },
+					},
+					'& .MuiTablePagination-selectLabel, & .MuiTablePagination-displayedRows': {
+						fontSize: 13,
+					},
+				}}
+			/>
+		</Box>
+	);
+}
 
 function ConfidenceChip({ confidence }) {
 	const { t } = useTranslation();
@@ -104,8 +168,13 @@ export default function AttributionPage() {
 	const { enqueueSnackbar } = useSnackbar();
 	const [tab, setTab] = useState(0);
 	const [overrideTarget, setOverrideTarget] = useState(null);
+	const [resolvedPage, setResolvedPage] = useState(0);
+	const [resolvedRowsPerPage, setResolvedRowsPerPage] = useState(DEFAULT_ROWS_PER_PAGE);
+	const [baselinePage, setBaselinePage] = useState(0);
+	const [baselineRowsPerPage, setBaselineRowsPerPage] = useState(DEFAULT_ROWS_PER_PAGE);
 	const [overrideIsCore, setOverrideIsCore] = useState(false);
 	const [overrideSource, setOverrideSource] = useState('');
+	const [overrideSourceTouched, setOverrideSourceTouched] = useState(false);
 
 	const items = useStoreState((s) => s.attribution.items);
 	const baselineEntries = useStoreState((s) => s.attribution.baselineEntries);
@@ -126,6 +195,7 @@ export default function AttributionPage() {
 	const [addRoleKey, setAddRoleKey] = useState('');
 	const [addIsCore, setAddIsCore] = useState(false);
 	const [addSource, setAddSource] = useState('');
+	const [addSourceTouched, setAddSourceTouched] = useState(false);
 	const [savingAdd, setSavingAdd] = useState(false);
 	const [addError, setAddError] = useState(null);
 
@@ -134,11 +204,66 @@ export default function AttributionPage() {
 	const reconcile = useStoreActions((a) => a.attribution.reconcile);
 	const overrideBaselineEntry = useStoreActions((a) => a.attribution.overrideBaselineEntry);
 	const addBaselineEntry = useStoreActions((a) => a.attribution.addBaselineEntry);
+	// License-Protected Features: provenance reads, reconciliation and the
+	// baseline override panel. Stored rows are never modified while locked.
+	const { active: licenseActive } = readLicenseState();
 
 	useEffect(() => {
+		// SRM-1115-026: both attribution endpoints are license-protected.
+		// While the license is inactive skip the mount-time fetches so the
+		// locked screen shows only the license notice (no avoidable 403s).
+		if (!licenseActive) {
+			return;
+		}
 		fetchAll();
 		fetchBaseline();
-	}, []);
+	}, [licenseActive]);
+
+	// F-11: keep only the current page of rows in the DOM. The full datasets
+	// stay in the store; a dataset change (reconcile, add, override) returns
+	// both tables to the first page so no stale page index is reused.
+	useEffect(() => {
+		setResolvedPage(0);
+	}, [items.length]);
+
+	useEffect(() => {
+		setBaselinePage(0);
+	}, [baselineEntries.length]);
+
+	const safeResolvedPage = Math.min(
+		resolvedPage,
+		Math.max(0, Math.ceil(items.length / resolvedRowsPerPage) - 1)
+	);
+	const safeBaselinePage = Math.min(
+		baselinePage,
+		Math.max(0, Math.ceil(baselineEntries.length / baselineRowsPerPage) - 1)
+	);
+	const visibleResolvedItems = useMemo(
+		() =>
+			items.slice(
+				safeResolvedPage * resolvedRowsPerPage,
+				safeResolvedPage * resolvedRowsPerPage + resolvedRowsPerPage
+			),
+		[items, safeResolvedPage, resolvedRowsPerPage]
+	);
+	const visibleBaselineEntries = useMemo(
+		() =>
+			baselineEntries.slice(
+				safeBaselinePage * baselineRowsPerPage,
+				safeBaselinePage * baselineRowsPerPage + baselineRowsPerPage
+			),
+		[baselineEntries, safeBaselinePage, baselineRowsPerPage]
+	);
+
+	const handleResolvedRowsPerPageChange = (event) => {
+		setResolvedRowsPerPage(Number(event.target.value));
+		setResolvedPage(0);
+	};
+
+	const handleBaselineRowsPerPageChange = (event) => {
+		setBaselineRowsPerPage(Number(event.target.value));
+		setBaselinePage(0);
+	};
 
 	const handleReconcile = async () => {
 		try {
@@ -157,6 +282,7 @@ export default function AttributionPage() {
 		// Boolean("0") would wrongly pre-check "Mark as core" for non-core rows.
 		setOverrideIsCore(Number(entry.is_core) === 1);
 		setOverrideSource(entry.overridden_source || '');
+		setOverrideSourceTouched(false);
 		setOverrideError(null);
 	};
 
@@ -166,6 +292,7 @@ export default function AttributionPage() {
 		if (!overrideTarget || savingOverride) {
 			return;
 		}
+		setOverrideSourceTouched(true);
 		setSavingOverride(true);
 		setOverrideError(null);
 		try {
@@ -191,6 +318,7 @@ export default function AttributionPage() {
 		setAddRoleKey('');
 		setAddIsCore(false);
 		setAddSource('');
+		setAddSourceTouched(false);
 		setAddError(null);
 		setAddOpen(true);
 	};
@@ -202,6 +330,7 @@ export default function AttributionPage() {
 		if (savingAdd) {
 			return;
 		}
+		setAddSourceTouched(true);
 		setSavingAdd(true);
 		setAddError(null);
 		try {
@@ -233,24 +362,39 @@ export default function AttributionPage() {
 				title={t('attribution.title')}
 				description={t('attribution.description')}
 				actions={
-					<Button
-						variant="outlined"
-						startIcon={<Refresh />}
-						onClick={handleReconcile}
-						disabled={reconciling}
-						data-testid="reconcile-button"
-					>
-						{t('attribution.reconcile')}
-					</Button>
+					licenseActive ? (
+						<Button
+							variant="outlined"
+							startIcon={<Refresh />}
+							onClick={handleReconcile}
+							disabled={reconciling}
+							data-testid="reconcile-button"
+						>
+							{t('attribution.reconcile')}
+						</Button>
+					) : null
 				}
 			/>
 
-			<Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }} data-testid="attribution-tabs">
+			<LicenseNotice messageKey="license.lockedAttribution" />
+
+			{licenseActive && (
+			<Tabs
+				value={tab}
+				onChange={(_, v) => setTab(v)}
+				variant="scrollable"
+				scrollButtons="auto"
+				allowScrollButtonsMobile
+				aria-label={t('attribution.title')}
+				sx={{ mb: 2, maxWidth: '100%' }}
+				data-testid="attribution-tabs"
+			>
 				<Tab label={t('attribution.title')} data-testid="attribution-tab-resolved" />
 				<Tab label={t('attribution.baselinePanel')} data-testid="attribution-tab-baseline" />
 			</Tabs>
+			)}
 
-			{tab === 0 && (
+			{licenseActive && tab === 0 && (
 				<Paper variant="outlined" data-testid="attribution-resolved-table">
 					{error ? (
 						// Failed retrieval: actionable error + retry, never a "no data".
@@ -275,9 +419,9 @@ export default function AttributionPage() {
 								</TableRow>
 							</TableHead>
 							<TableBody>
-								{items.map((row) => (
+								{visibleResolvedItems.map((row) => (
 									<TableRow key={row.id} hover data-testid={`attribution-row-${row.id}`}>
-										<TableCell>{row.item_type}</TableCell>
+										<TableCell>{itemTypeLabel(row.item_type, t)}</TableCell>
 										<TableCell sx={{ fontFamily: 'monospace', fontSize: 13 }}>
 											{row.item_key}
 										</TableCell>
@@ -298,14 +442,25 @@ export default function AttributionPage() {
 											<ResolvedByLabel layer={row.resolved_by_layer} />
 										</TableCell>
 									</TableRow>
-								))}						</TableBody>
-					</Table>
+								))}
+							</TableBody>
+						</Table>
 						</ResponsiveTable>
+					)}
+					{!error && items.length > 0 && (
+						<AttributionPagination
+							count={items.length}
+							page={safeResolvedPage}
+							rowsPerPage={resolvedRowsPerPage}
+							onPageChange={setResolvedPage}
+							onRowsPerPageChange={handleResolvedRowsPerPageChange}
+							testId="attribution-resolved-pagination"
+						/>
 					)}
 				</Paper>
 			)}
 
-			{tab === 1 && (
+			{licenseActive && tab === 1 && (
 				<Box>
 					{/* AF-01: the "Add entry" affordance was half-built (endpoint,
 					thunk and i18n existed, nothing called it); this is its home
@@ -345,9 +500,9 @@ export default function AttributionPage() {
 									</TableRow>
 								</TableHead>
 								<TableBody>
-									{baselineEntries.map((entry) => (
+									{visibleBaselineEntries.map((entry) => (
 										<TableRow key={entry.id} hover data-testid={`baseline-row-${entry.id}`}>
-											<TableCell>{entry.item_type}</TableCell>
+											<TableCell>{itemTypeLabel(entry.item_type, t)}</TableCell>
 											<TableCell sx={{ fontFamily: 'monospace', fontSize: 13 }}>
 												{entry.item_key}
 											</TableCell>
@@ -398,6 +553,16 @@ export default function AttributionPage() {
 							</Table>
 							</ResponsiveTable>
 						)}
+						{!baselineError && baselineEntries.length > 0 && (
+							<AttributionPagination
+								count={baselineEntries.length}
+								page={safeBaselinePage}
+								rowsPerPage={baselineRowsPerPage}
+								onPageChange={setBaselinePage}
+								onRowsPerPageChange={handleBaselineRowsPerPageChange}
+								testId="attribution-baseline-pagination"
+							/>
+						)}
 					</Paper>
 				</Box>
 			)}
@@ -437,8 +602,10 @@ export default function AttributionPage() {
 						placeholder="plugin:woocommerce"
 						value={overrideSource}
 						onChange={(e) => setOverrideSource(e.target.value)}
+						onBlur={() => setOverrideSourceTouched(true)}
+						slotProps={{ inputLabel: { shrink: true } }}
 						inputProps={{ 'data-testid': 'baseline-override-source-input' }}
-						error={!overrideIsCore && overrideSource.trim() === ''}
+						error={!overrideIsCore && overrideSource.trim() === '' && overrideSourceTouched}
 						/* H4 (WP-6E): the server rejects a non-core classification
 						   without a recognized source label (400 arm_invalid_label).
 						   This requirement is disclosed BEFORE submission, while
@@ -486,10 +653,11 @@ export default function AttributionPage() {
 						value={addItemType}
 						onChange={(e) => setAddItemType(e.target.value)}
 						sx={{ mt: 1, mb: 2 }}
+						slotProps={{ inputLabel: { shrink: true } }}
 						inputProps={{ 'data-testid': 'add-baseline-entry-item-type' }}
 					>
-						<MenuItem value="role">role</MenuItem>
-						<MenuItem value="capability">capability</MenuItem>
+						<MenuItem value="role">{t('attribution.itemTypes.role')}</MenuItem>
+						<MenuItem value="capability">{t('attribution.itemTypes.capability')}</MenuItem>
 					</TextField>
 					<TextField
 						fullWidth
@@ -498,6 +666,7 @@ export default function AttributionPage() {
 						value={addItemKey}
 						onChange={(e) => setAddItemKey(e.target.value)}
 						sx={{ mb: 2 }}
+						slotProps={{ inputLabel: { shrink: true } }}
 						inputProps={{ 'data-testid': 'add-baseline-entry-item-key' }}
 					/>
 					{addItemType === 'capability' && (
@@ -508,6 +677,7 @@ export default function AttributionPage() {
 							value={addRoleKey}
 							onChange={(e) => setAddRoleKey(e.target.value)}
 							sx={{ mb: 2 }}
+							slotProps={{ inputLabel: { shrink: true } }}
 							inputProps={{ 'data-testid': 'add-baseline-entry-role-key' }}
 						/>
 					)}
@@ -531,8 +701,10 @@ export default function AttributionPage() {
 						placeholder={addIsCore ? 'core' : 'plugin:woocommerce'}
 						value={addSource}
 						onChange={(e) => setAddSource(e.target.value)}
+						onBlur={() => setAddSourceTouched(true)}
+						slotProps={{ inputLabel: { shrink: true } }}
 						inputProps={{ 'data-testid': 'add-baseline-entry-source-input' }}
-						error={!addIsCore && addSource.trim() === ''}
+						error={!addIsCore && addSource.trim() === '' && addSourceTouched}
 						/* H4 (WP-6E): same pre-submission disclosure as the
 						   override dialog — see the comment above. */
 						helperText={

@@ -443,6 +443,20 @@ class RolesController {
 		}
 
 		// ---- Pass 2: apply the validated mutations, then audit ------------
+		// SRM-1115-013: writes are verified by read-back and ANY failure
+		// compensates everything already applied (rename AND capabilities),
+		// so a failure never leaves a silent half-applied role update. Only
+		// changes that genuinely remain are audited.
+		$display_before    = (string) $before['display_name'];
+		$caps_original     = array();
+		foreach ( (array) $before['capabilities'] as $cap_key => $cap_value ) {
+			$caps_original[ (string) $cap_key ] = (bool) $cap_value;
+		}
+
+		$rename_applied = false;
+		$caps_applied   = false;
+		$failure_code   = '';
+
 		if ( $renamed ) {
 			$wp_roles->role_names[ $role_key ]    = $new_name;
 			$wp_roles->roles[ $role_key ]['name'] = $new_name;
@@ -451,24 +465,124 @@ class RolesController {
 			// rebuilt from the option on the next request, so nothing is
 			// left half-applied). Never report a rename that could not be
 			// persisted as a success.
-			if ( false === update_option( $wp_roles->role_key, $wp_roles->roles ) ) {
+			$persisted = update_option( $wp_roles->role_key, $wp_roles->roles );
+			$stored    = false === $persisted ? null : get_option( $wp_roles->role_key );
+			$stored_name = is_array( $stored ) && isset( $stored[ $role_key ]['name'] )
+				? (string) $stored[ $role_key ]['name']
+				: null;
+
+			if ( false === $persisted || $stored_name !== $new_name ) {
+				// Revert the in-memory mutation; nothing was persisted.
+				$wp_roles->role_names[ $role_key ]    = $display_before;
+				$wp_roles->roles[ $role_key ]['name'] = $display_before;
 				return new WP_Error(
 					'arm_rename_persistence_error',
 					__( 'ثبت نام جدید نقش در پایگاه‌داده ناموفق بود؛ تغییر ذخیره نشد.', 'synergy-role-manager' ),
 					array( 'status' => 500 )
 				);
 			}
+
+			$rename_applied = true;
 		}
 
 		if ( $caps_changed ) {
-			foreach ( $role->capabilities as $existing_cap => $granted ) {
-				if ( ! array_key_exists( $existing_cap, $capabilities ) ) {
-					$role->remove_cap( $existing_cap );
+			$caps_applied = self::apply_role_capabilities_verified( $role_key, $capabilities, $failure_code );
+		}
+
+		if ( '' !== $failure_code ) {
+			// Determine exactly what remained after compensation (normally
+			// nothing) so the response and audit trail stay truthful.
+			$rollback_failed = false;
+			$audit_failure   = false;
+
+			// Roll back the rename if it had been applied.
+			if ( $rename_applied ) {
+				$wp_roles->role_names[ $role_key ]    = $display_before;
+				$wp_roles->roles[ $role_key ]['name'] = $display_before;
+				$reverted = update_option( $wp_roles->role_key, $wp_roles->roles );
+				$stored_c = false === $reverted ? null : get_option( $wp_roles->role_key );
+				$stored_n = is_array( $stored_c ) && isset( $stored_c[ $role_key ]['name'] )
+					? (string) $stored_c[ $role_key ]['name']
+					: null;
+
+				if ( false === $reverted || $stored_n !== $display_before ) {
+					$rollback_failed = true;
 				}
 			}
-			foreach ( $capabilities as $cap_key => $granted ) {
-				$role->add_cap( $cap_key, (bool) $granted );
+
+			$live_caps = self::read_role_capabilities( $role_key );
+			if ( null === $live_caps || ! self::role_capabilities_match( $role_key, $caps_original ) ) {
+				$rollback_failed = true;
 			}
+
+			// Audit any residual applied state (partial rollback).
+			if ( $rename_applied ) {
+				$current_name = (string) ( $wp_roles->role_names[ $role_key ] ?? $display_before );
+				if ( $current_name !== $display_before ) {
+					if ( 0 === AuditLogger::log(
+						'rename_role',
+						'role',
+						$role_key,
+						array( 'display_name' => $display_before ),
+						array( 'display_name' => $current_name )
+					) ) {
+						$audit_failure = true;
+					}
+				}
+			}
+
+			if ( is_array( $live_caps ) ) {
+				$live_norm   = self::normalize_cap_map( $live_caps );
+				$remain_diff = array();
+				foreach ( $caps_original as $cap_key => $was ) {
+					$now = array_key_exists( $cap_key, $live_norm ) ? $live_norm[ $cap_key ] : null;
+					if ( $now !== $was ) {
+						$remain_diff[ $cap_key ] = array( $was, $now );
+					}
+				}
+				foreach ( $live_norm as $cap_key => $now ) {
+					if ( ! array_key_exists( $cap_key, $caps_original ) ) {
+						$remain_diff[ $cap_key ] = array( null, $now );
+					}
+				}
+
+				if ( ! empty( $remain_diff ) ) {
+					$rem_before = array();
+					$rem_after  = array();
+					foreach ( $remain_diff as $cap_key => $pair ) {
+						$rem_before[ $cap_key ] = $pair[0];
+						$rem_after[ $cap_key ]  = $pair[1];
+					}
+					if ( 0 === AuditLogger::log(
+						'update_role_caps',
+						'role',
+						$role_key,
+						array( 'capabilities' => $rem_before ),
+						array( 'capabilities' => $rem_after )
+					) ) {
+						$audit_failure = true;
+					}
+				}
+			}
+
+			$data = array(
+				'status'          => 500,
+				'rolled_back'     => ! $rollback_failed,
+				'partial'         => $rollback_failed,
+				'rollback_failed' => $rollback_failed,
+			);
+			if ( $audit_failure ) {
+				$data['audit_logged']  = false;
+				$data['audit_warning'] = __( 'بخشی از تغییرات اعمال شد اما ثبت آن در لاگ تغییرات ناموفق بود؛ جزئیات در لاگ خطای سرور ثبت شده است.', 'synergy-role-manager' );
+			}
+
+			return new WP_Error(
+				$failure_code,
+				$rollback_failed
+					? __( 'ذخیرهٔ تغییرات نقش ناموفق بود و بازگردانی کامل انجام نشد؛ جزئیات در لاگ خطای سرور ثبت شده است.', 'synergy-role-manager' )
+					: __( 'ذخیرهٔ تغییرات نقش ناموفق بود؛ همهٔ تغییرات به حالت قبلی بازگردانده شد.', 'synergy-role-manager' ),
+				$data
+			);
 		}
 
 		// Audit records SEPARATE logical operations so each is accurately
@@ -605,5 +719,139 @@ class RolesController {
 		);
 
 		return (int) $query->get_total();
+	}
+
+	/**
+	 * Applies a validated full capability replacement with read-back
+	 * verification; on ANY mismatch restores the original capability set and
+	 * reports the failure code.
+	 *
+	 * @param string $role_key     Role key.
+	 * @param array  $target       Validated target capabilities (cap => bool).
+	 * @param string $failure_code Out: error code on failure.
+	 * @return bool True only when the read-back state equals the target.
+	 */
+	private static function apply_role_capabilities_verified( string $role_key, array $target, string &$failure_code ): bool {
+		$original = self::read_role_capabilities( $role_key );
+		if ( null === $original ) {
+			$failure_code = 'arm_role_not_found';
+			return false;
+		}
+		$original = self::normalize_cap_map( $original );
+		$target   = self::normalize_cap_map( $target );
+
+		$current = self::read_role_capabilities( $role_key );
+		$current = null === $current ? array() : self::normalize_cap_map( $current );
+
+		foreach ( $current as $existing_cap => $granted ) {
+			if ( ! array_key_exists( $existing_cap, $target ) ) {
+				$role = get_role( $role_key );
+				if ( $role ) {
+					$role->remove_cap( (string) $existing_cap );
+				}
+			}
+		}
+
+		foreach ( $target as $cap_key => $granted ) {
+			$role = get_role( $role_key );
+			if ( $role ) {
+				$role->add_cap( (string) $cap_key, (bool) $granted );
+			}
+		}
+
+		if ( self::role_capabilities_match( $role_key, $target ) ) {
+			return true;
+		}
+
+		$failure_code = 'arm_capability_persistence_error';
+		self::restore_role_capabilities( $role_key, $original );
+		return false;
+	}
+
+	/**
+	 * @param string $role_key Role key.
+	 * @return array<string,bool>|null Live capability map, or null if gone.
+	 */
+	private static function read_role_capabilities( string $role_key ): ?array {
+		$role = get_role( $role_key );
+		if ( ! $role || ! is_array( $role->capabilities ) ) {
+			return null;
+		}
+		return $role->capabilities;
+	}
+
+	/**
+	 * @param array $caps Raw capability map.
+	 * @return array<string,bool>
+	 */
+	private static function normalize_cap_map( array $caps ): array {
+		$out = array();
+		foreach ( $caps as $cap_key => $granted ) {
+			$out[ (string) $cap_key ] = (bool) $granted;
+		}
+		return $out;
+	}
+
+	/**
+	 * @param string $role_key Role key.
+	 * @param array  $expected Normalized expected capability map.
+	 * @return bool
+	 */
+	private static function role_capabilities_match( string $role_key, array $expected ): bool {
+		$live = self::read_role_capabilities( $role_key );
+		if ( null === $live ) {
+			return false;
+		}
+		$live     = self::normalize_cap_map( $live );
+		$expected = self::normalize_cap_map( $expected );
+
+		if ( count( $live ) !== count( $expected ) ) {
+			return false;
+		}
+		foreach ( $expected as $cap_key => $granted ) {
+			if ( ! array_key_exists( $cap_key, $live ) || $live[ $cap_key ] !== $granted ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Restores a role's capabilities to a normalized snapshot and verifies
+	 * the read-back result.
+	 *
+	 * @param string $role_key Role key.
+	 * @param array  $original Normalized original capability map.
+	 * @return bool
+	 */
+	private static function restore_role_capabilities( string $role_key, array $original ): bool {
+		$original = self::normalize_cap_map( $original );
+		$live     = self::read_role_capabilities( $role_key );
+		if ( null === $live ) {
+			return false;
+		}
+		$live = self::normalize_cap_map( $live );
+
+		foreach ( $live as $cap_key => $granted ) {
+			if ( ! array_key_exists( $cap_key, $original ) ) {
+				$role = get_role( $role_key );
+				if ( $role ) {
+					$role->remove_cap( (string) $cap_key );
+				}
+			}
+		}
+
+		$live = self::read_role_capabilities( $role_key );
+		$live = null === $live ? array() : self::normalize_cap_map( $live );
+		foreach ( $original as $cap_key => $granted ) {
+			if ( ! array_key_exists( $cap_key, $live ) || $live[ $cap_key ] !== $granted ) {
+				$role = get_role( $role_key );
+				if ( $role ) {
+					$role->add_cap( (string) $cap_key, (bool) $granted );
+				}
+			}
+		}
+
+		return self::role_capabilities_match( $role_key, $original );
 	}
 }

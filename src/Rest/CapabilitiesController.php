@@ -86,10 +86,32 @@ class CapabilitiesController {
 
 		$result = array();
 		foreach ( $capability_to_roles as $cap_key => $assigned_roles ) {
+			// SRM-1115-021: the attribution lookup was built and then thrown
+			// away, leaving capability discovery without origin evidence even
+			// though the query had already been paid for. Expose it as an
+			// additive, per-role map (existing fields keep their exact shape).
+			$attribution_by_role = array();
+			foreach ( $assigned_roles as $assigned_role ) {
+				$lookup_key = $cap_key . '|' . $assigned_role;
+				if ( ! isset( $attribution_lookup[ $lookup_key ] ) ) {
+					continue;
+				}
+				$row = $attribution_lookup[ $lookup_key ];
+				$attribution_by_role[ $assigned_role ] = array(
+					'source_type'            => (string) ( $row['source_type'] ?? '' ),
+					'source_name'            => (string) ( $row['source_name'] ?? '' ),
+					'confidence'             => (string) ( $row['confidence'] ?? '' ),
+					'resolved_by_layer'      => (string) ( $row['resolved_by_layer'] ?? '' ),
+					'is_manually_overridden' => (int) ( $row['is_manually_overridden'] ?? 0 ),
+					'origin_is_manual'       => (int) ( $row['origin_is_manual'] ?? 0 ),
+				);
+			}
+
 			$result[] = array(
-				'capability_key' => $cap_key,
-				'assigned_roles' => $assigned_roles,
-				'role_count'     => count( $assigned_roles ),
+				'capability_key'      => $cap_key,
+				'assigned_roles'      => $assigned_roles,
+				'role_count'          => count( $assigned_roles ),
+				'attribution_by_role' => $attribution_by_role,
 			);
 		}
 

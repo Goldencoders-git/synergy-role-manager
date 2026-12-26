@@ -5,6 +5,140 @@ All notable changes to the **Advanced Role Manager** plugin are documented in th
 The format is based on [Keep a Changelog](https://keepachangelog.com/) and this project adheres to
 [Semantic Versioning](https://semver.org/) as far as practical for a WordPress plugin.
 
+## [1.1.15] - 2026-12-11
+
+Final verification pass, plus one defect fix. Apart from the
+`Array to string conversion` fix under Fixed below, the plugin code is the same
+as 1.1.14/1.1.6; the rest of the change is test coverage, the release archive
+and the documentation.
+
+**Note:** the archive in `publishPackages/v1.1.15/` was built before that fix
+and no longer matches the sources. Rebuild it before publishing.
+
+### Added
+
+- Browser coverage for areas that had PHPUnit evidence only:
+  `cypress/e2e/inspector/inspector.cy.js` (5 — real checks, role comparison,
+  content-access check row, external URL refused),
+  `cypress/e2e/simulator/simulator.cy.js` (5 — read-only contract,
+  hypothetical rule, nothing stored),
+  `cypress/e2e/rules/redirect-action.cy.js` (3 — real `302` with `Location`,
+  administrator not redirected, capability-target redirect),
+  `cypress/e2e/rules/message-action.cy.js` (2 — custom message shown on a real
+  `403`, administrator keeps the item),
+  `cypress/e2e/rules/media-library.cy.js` (2 — server-rendered Media Library
+  list filtered for an author, complete for an administrator),
+  `cypress/e2e/lifecycle/lifecycle.cy.js` (4 — assign, renew, cancel, sweep)
+  and `cypress/e2e/lifecycle/expiry.cy.js` (1 — a real due time passes and the
+  sweep removes the managed role).
+- The full suite (`node cypress/run-e2e-with-proxy-bypass.js`) passed with 17
+  specs and 102 tests before the two new Cycle 3 specs above were added.
+
+### Fixed
+
+- `ContentAccessService::filter_media_admin_query()` cast the `post_type` query
+  variable to a string. `WP_Query` accepts a list (the Media Library modal
+  sends `[ 'attachment' ]`), so PHP logged `Array to string conversion` and
+  the attachment check compared against the word `Array`. The list is now
+  normalised, and the attachment filter runs. Covered by two new tests in
+  `tests/phpunit/ContentVisibilityTest.php`.
+- Release packaging: `publish.ps1` staged only `src/`, `languages/` and three
+  root files, so `assets/css/admin-notices.css` — enqueued by
+  `AdminMenu::enqueue_assets()` — was missing from the ZIP, and the package's
+own PHPUnit run reported four `NoticeLayoutContractTest` errors. The file is
+  now in `publishPackages/v1.1.15/synergy-role-manager-1.1.15.zip` and the
+  manifest hash was recomputed. `publish.ps1` itself is unchanged; its
+  staging list still needs the owner's fix.
+
+### Known, unchanged
+
+- The license gate is still forced (`$rtlLicenseActive = true` in the entry
+  file) and the license artifact is still not packaged, so activation is
+  unverified. See `docs/HANDOFF.md`.
+
+## [1.1.6] - 2026-12-09
+
+Content-access expansion: one rule model now covers content as well as
+capabilities, and the rule builder was rebuilt as a readable authoring
+experience. No existing rule changes meaning.
+
+### Added
+
+- **Advanced content access control**: `arm_rules` gains `target_type`
+  (`capability` | `post_type` | `post` | `taxonomy` | `media`),
+  `target_value` and `action_config`, with the `redirect` and `message`
+  actions on top of `allow`/`deny`. Enforcement is server-side for front-end
+  requests (singular content, archives, search, feeds), REST single objects
+  and collections, and the Media Library. Administrators, previews and
+  wp-admin are exempt; `ARM_DISABLE_RULES` still disables everything.
+- **New condition types** on the same flat condition model: `role`,
+  `user_identity`, `login_state`, `content_type`, `content_item`,
+  `taxonomy` (in addition to time, IP, ownership and user metadata).
+- **Visual rule builder redesign**: numbered sections (what / who / when /
+  what happens), readable rule summaries, reorderable conditions, an
+  action-configuration area for redirect and message, deterministic priority
+  editing, duplicate and enable/disable actions, search and target filters,
+  and useful empty states. Existing test ids and stored rule semantics are
+  preserved.
+- **Permission Simulator** (`#/simulator`, `POST /simulator`): compares the
+  current decision with a hypothetical one (roles, capabilities or a
+  hypothetical rule). It is strictly read-only: no role, capability, rule or
+  content record is written, and the response states the limitations.
+- **Media Library access**: media targets and item rules hide restricted
+  attachments from the AJAX grid and the admin list and refuse their REST
+  reads. Direct file URLs are explicitly NOT protected; see
+  `docs/CONTENT_ACCESS_CONTROL.md`.
+- **Access Inspector integration**: a new "Content access rules" check
+  reports the deciding content rule, its priority and its action, and says
+  plainly when no content rule applies.
+
+### Added
+
+- **Item-level content visibility in listings.** A rule that names one post
+  (`target_type` `post`, or `media` with an ID) now hides that item from every
+  WordPress listing (blog index, category/tag/custom-taxonomy archives,
+  search, post-type archives, feeds, REST collections) through one
+  `posts_clauses` exclusion. Pagination and result counts follow the filter;
+  administrators, editors who can edit the item, previews and wp-admin keep
+  their view. REST read sub-routes (`/revisions`, `/autosaves`) of a
+  restricted item are refused; REST write routes stay with WordPress'
+  capability checks. The REST collection guard now maps a REST base
+  (`posts`) to its post type (`post`).
+
+### Fixed
+
+- **An item-restricted post answered `404` on its own permalink instead of the
+  rule's action.** The listing filter also ran on the singular main query, so
+  the query came back empty and WordPress flagged a 404 before the front-end
+  check could run. The filter now skips the singular main query; the item's
+  permalink gets the configured `403` + message or `302` redirect, and the
+  administrator still sees the page. Covered by two new PHPUnit tests and a
+  new Cypress case on the real permalink.
+- **Licensed screens were locked on a licensed site.** `wp_localize_script`
+  casts scalars to strings, so the PHP `true` of `licenseActive` reached the
+  browser as `"1"` and the fail-closed `=== true` reader treated the site as
+  unlicensed (the Rule Builder, Audit and Attribution screens showed their
+  lock notice while every REST call succeeded). `AdminMenu` now also publishes
+  `ARM_CONFIG.license` as an object, whose boolean survives the serializer.
+  Both server and reader stay fail-closed; a string `"1"` still never
+  unlocks a screen.
+
+### Changed
+
+- `Database::DB_VERSION` is `1.1.6`.
+- `POST /rules` and `PUT /rules/{id}` no longer require `capability_key` at
+  the route level. The repository requires it only when the target is a
+  capability, so a content rule can be created from the API without a fake
+  capability.
+- Rule responses now return `action_config` as a JSON object (`{}` when
+  empty) instead of the stored string, the same way `conditions` is returned. The new columns are added by the existing
+  verified `dbDelta` recovery pass; no data is migrated and no row is
+  rewritten.
+- `RuleEngine` treats `redirect` and `message` as restricting actions for
+  capability rules.
+- Cypress E2E transport timeouts raised for this local install (each request
+  takes about 15 s here); no assertion was relaxed.
+
 ## [1.1.14] - 2026-10-24
 
 ### Added

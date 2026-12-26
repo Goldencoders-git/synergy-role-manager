@@ -1,0 +1,68 @@
+/**
+ * Front-end restriction template.
+ *
+ * The restriction markup is rendered inside the active theme's shell when
+ * theme template functions are available, and in a self-contained document
+ * otherwise. These styles only target the plugin's own restriction region so
+ * the site theme keeps ownership of its header, navigation, footer and global
+ * typography.
+ */
+
+.arm-restriction {
+	box-sizing: border-box;
+	max-width: 44rem;
+	margin: 0 auto;
+	padding: clamp(1.5rem, 5vw, 4rem) 1.25rem;
+	color: #1a2024;
+}
+
+.arm-restriction *,
+.arm-restriction *::before,
+.arm-restriction *::after {
+	box-sizing: border-box;
+}
+
+.arm-restriction__panel {
+	background: #ffffff;
+	border: 1px solid #d5dbdf;
+	border-block-start: 4px solid #0f766e;
+	border-radius: 8px;
+	padding: clamp(1.25rem, 4vw, 2.5rem);
+	box-shadow: 0 1px 2px rgba(21, 25, 28, 0.08);
+}
+
+.arm-restriction__code {
+	margin: 0 0 0.5rem;
+	color: #0f766e;
+	font-size: 0.875rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+}
+
+.arm-restriction__title {
+	margin: 0 0 1rem;
+	color: #15191c;
+	font-size: clamp(1.5rem, 4vw, 2rem);
+	line-height: 1.25;
+}
+
+.arm-restriction__message {
+	margin: 0;
+	color: #3a4148;
+	font-size: 1rem;
+	line-height: 1.7;
+}
+
+body.arm-restriction-standalone {
+	margin: 0;
+	background: #f4f6f6;
+	color: #1a2024;
+	font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (forced-colors: active) {
+	.arm-restriction__panel {
+		border-color: CanvasText;
+		box-shadow: none;
+	}
+}

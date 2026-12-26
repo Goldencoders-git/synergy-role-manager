@@ -85,11 +85,15 @@ class Activator {
 		//    Manual testing showed the Role Origins page stayed empty until the
 		//    daily cron or a manual "reconcile" ran, because only reconcile_all()
 		//    copies the captured baseline into the final attribution table. Run
-		//    it right after the baseline snapshot so a fresh install shows
-		//    real origins immediately. It is idempotent (bulk-loads what exists,
-		//    inserts only missing rows, respects confidence ranking and never
-		//    clobbers manual overrides), so re-running on reactivate is safe.
-		AttributionResolver::reconcile_all();
+		// it right after the baseline snapshot so a fresh install shows
+		// real origins immediately. It is idempotent (bulk-loads what exists,
+		// inserts only missing rows, respects confidence ranking and never
+		// clobbers manual overrides), so re-running on reactivate is safe.
+		// SRM-1115-024: only reconcile when the schema check proved storage is
+		// ready; a failed/partial schema must not enter reconciliation.
+		if ( $schema_ok ) {
+			AttributionResolver::reconcile_all();
+		}
 
 		// 4. Set default plugin options.
 		if ( false === get_option( 'arm_settings' ) ) {

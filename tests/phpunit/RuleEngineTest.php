@@ -174,6 +174,30 @@ class RuleEngineTest extends TestCase {
 		$this->assertSame( [ 'edit_posts' ], $result );
 	}
 
+	/**
+	 * SRM-1115-008: an active unscoped rule must never restrict an
+	 * administrator, even when it targets a common editing capability.
+	 */
+	public function testUnscopedRuleNeverRestrictsAdministrator(): void {
+		$this->seedRules( [ $this->rule( [ 'role_key' => null, 'capability_key' => 'edit_posts' ] ) ] );
+		test_set_user( 1, [ 'administrator' ] );
+
+		foreach ( [ [ 'edit_posts' ], [ 'publish_posts' ], [ 'delete_posts' ] ] as $caps ) {
+			$this->assertSame(
+				$caps,
+				RuleEngine::filter_map_meta_cap( $caps, $caps[0], 1, [] ),
+				'administrator must not be restricted by an unscoped rule'
+			);
+		}
+
+		// A non-administrator editor is still subject to the same rule.
+		test_set_user( 2, [ 'editor' ] );
+		$this->assertSame(
+			[ 'do_not_allow' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 2, [] )
+		);
+	}
+
 	public function testRoleScopedRuleAppliesToUsersWithThatRole(): void {
 		$this->seedRules( [ $this->rule( [ 'role_key' => 'editor' ] ) ] );
 		test_set_user( 1, [ 'editor' ] );

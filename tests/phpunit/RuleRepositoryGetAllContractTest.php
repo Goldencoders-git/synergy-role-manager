@@ -46,6 +46,26 @@ class RuleRepositoryGetAllContractTest extends TestCase {
 		$this->assertSame( 'Allow VPN only', $rows[1]['rule_name'] );
 	}
 
+	/**
+	 * SRM-1115-021: tie order must match the evaluator contract (id ASC),
+	 * not descending id order.
+	 */
+	public function test_query_orders_ties_by_ascending_id(): void {
+		$GLOBALS['arm_test_rules_db'] = array();
+		RuleRepository::get_all();
+
+		$queries = (array) ( $GLOBALS['arm_test_get_results_queries'] ?? array() );
+		$rule_query = '';
+		foreach ( $queries as $query ) {
+			if ( false !== strpos( (string) $query, 'arm_rules' ) ) {
+				$rule_query = (string) $query;
+			}
+		}
+
+		$this->assertStringContainsString( 'ORDER BY priority ASC, id ASC', $rule_query );
+		$this->assertStringNotContainsString( 'id DESC', $rule_query );
+	}
+
 	public function test_empty_table_returns_plain_empty_array(): void {
 		$GLOBALS['arm_test_rules_db'] = array();
 

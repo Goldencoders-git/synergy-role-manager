@@ -81,6 +81,14 @@ class SnapshotManager {
 			return;
 		}
 
+		// LICENSE GATE: Layer 1 tracking is a License-Protected Feature. These
+		// hooks are registered at plugin-file scope (before `plugins_loaded`),
+		// so they stay registered and refuse here. No snapshot row and no
+		// pending transient is written while unlicensed.
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			return;
+		}
+
 		$state = self::capture_current_state();
 
 		set_transient(
@@ -100,6 +108,11 @@ class SnapshotManager {
 	 */
 	private static function finalize_snapshot( string $plugin, string $event ): void {
 		if ( false !== strpos( $plugin, 'synergy-role-manager' ) ) {
+			return;
+		}
+
+		// LICENSE GATE: mirror of store_pending_snapshot() - see there.
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
 			return;
 		}
 
@@ -193,21 +206,41 @@ class SnapshotManager {
 		$diff['added_roles']   = array_values( array_diff( $after_roles, $before_roles ) );
 		$diff['removed_roles'] = array_values( array_diff( $before_roles, $after_roles ) );
 
+		// SRM-1115-020: compare capability VALUES, not key presence alone.
+		//  - absent -> false is not a grant (no added_caps);
+		//  - false -> true is an added_caps entry;
+		//  - true -> false is a removed_caps entry;
+		//  - true -> absent is a removal; false -> absent is not.
 		foreach ( $after as $role_key => $caps ) {
-			$before_caps = $before[ $role_key ] ?? array();
+			if ( ! is_array( $caps ) ) {
+				continue;
+			}
+			$before_caps = isset( $before[ $role_key ] ) && is_array( $before[ $role_key ] ) ? $before[ $role_key ] : array();
 
 			foreach ( $caps as $cap_key => $granted ) {
+				$after_granted = (bool) $granted;
 				if ( ! array_key_exists( $cap_key, $before_caps ) ) {
-					$diff['added_caps'][] = array( 'role' => $role_key, 'cap' => $cap_key );
+					if ( $after_granted ) {
+						$diff['added_caps'][] = array( 'role' => $role_key, 'cap' => $cap_key );
+					}
+				} elseif ( (bool) $before_caps[ $cap_key ] !== $after_granted ) {
+					if ( $after_granted ) {
+						$diff['added_caps'][] = array( 'role' => $role_key, 'cap' => $cap_key );
+					} else {
+						$diff['removed_caps'][] = array( 'role' => $role_key, 'cap' => $cap_key );
+					}
 				}
 			}
 		}
 
 		foreach ( $before as $role_key => $caps ) {
-			$after_caps = $after[ $role_key ] ?? array();
+			if ( ! is_array( $caps ) ) {
+				continue;
+			}
+			$after_caps = isset( $after[ $role_key ] ) && is_array( $after[ $role_key ] ) ? $after[ $role_key ] : array();
 
 			foreach ( $caps as $cap_key => $granted ) {
-				if ( ! array_key_exists( $cap_key, $after_caps ) ) {
+				if ( ! array_key_exists( $cap_key, $after_caps ) && (bool) $granted ) {
 					$diff['removed_caps'][] = array( 'role' => $role_key, 'cap' => $cap_key );
 				}
 			}

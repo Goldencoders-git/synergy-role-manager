@@ -145,6 +145,49 @@ class RoleDiscoveryContractTest extends TestCase {
 		$this->assertContains( 'arm_partner', $by_cap['arm_special_cap']['assigned_roles'] );
 	}
 
+	/**
+	 * SRM-1115-021: the attribution query result must be exposed as additive
+	 * per-role origin evidence rather than built and discarded.
+	 */
+	public function test_capability_discovery_exposes_attribution_by_role(): void {
+		$this->seed_mixed_role_landscape();
+		$GLOBALS['arm_test_attribution_db'][] = array(
+			'id'                     => 61,
+			'item_type'              => 'capability',
+			'item_key'               => 'arm_special_cap',
+			'role_key'               => 'arm_partner',
+			'item_hash'              => \SynergyRoleManager\Core\Database::item_hash( 'capability', 'arm_special_cap', 'arm_partner' ),
+			'source_type'            => 'plugin',
+			'source_name'            => 'plugin:synergy-role-manager',
+			'confidence'             => 'high',
+			'resolved_by_layer'      => 'layer2_backtrace',
+			'is_manually_overridden' => 0,
+		);
+
+		$response = CapabilitiesController::list_capabilities( new \WP_REST_Request() );
+		$this->assertInstanceOf( \WP_REST_Response::class, $response );
+		$this->assertSame( 200, $response->get_status() );
+
+		$by_cap = array();
+		foreach ( $response->get_data() as $entry ) {
+			$by_cap[ $entry['capability_key'] ] = $entry;
+		}
+
+		$this->assertArrayHasKey( 'attribution_by_role', $by_cap['arm_special_cap'] );
+		$attribution = $by_cap['arm_special_cap']['attribution_by_role']['arm_partner'] ?? null;
+		$this->assertIsArray( $attribution );
+		$this->assertSame( 'plugin', $attribution['source_type'] );
+		$this->assertSame( 'plugin:synergy-role-manager', $attribution['source_name'] );
+		$this->assertSame( 'high', $attribution['confidence'] );
+		$this->assertSame( 'layer2_backtrace', $attribution['resolved_by_layer'] );
+		$this->assertSame( 0, $attribution['is_manually_overridden'] );
+		$this->assertSame( 0, $attribution['origin_is_manual'] );
+
+		// Capabilities with no attribution row still expose an empty map
+		// rather than a missing or fabricated entry.
+		$this->assertSame( array(), $by_cap['read']['attribution_by_role'] ?? null );
+	}
+
 	// ----- E2: coverage work never distorts discovery -----------------------
 
 	// ----- AUD-17: /roles listing is bounded -------------------------------

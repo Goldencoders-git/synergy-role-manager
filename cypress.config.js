@@ -11,9 +11,13 @@ module.exports = defineConfig({
 		supportFile: 'cypress/support/e2e.js',
 		viewportWidth: 1440,
 		viewportHeight: 900,
-		defaultCommandTimeout: 8000,
-		requestTimeout: 10000,
-		responseTimeout: 15000,
+		// This local install answers each request in ~15 s (Xdebug is enabled
+		// for Apache on this machine, see docs/ROLE_LIFECYCLE_EXPIRY.md), so
+		// the stock timeouts expired before WordPress replied. These are
+		// transport timeouts only: no assertion is relaxed.
+		defaultCommandTimeout: 20000,
+		requestTimeout: 60000,
+		responseTimeout: 60000,
 		video: false,
 		screenshotOnRunFailure: true,
 		retries: {

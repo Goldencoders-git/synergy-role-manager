@@ -59,6 +59,9 @@ class ARMTestWPDB {
             // snapshot-history gap contract (a failed insert is reported,
             // never silent) is testable end to end.
             'arm_snapshots'          => $GLOBALS['arm_test_snapshot_db'] ?? array(),
+            // Role Lifecycle (1.1.5): assignments + event history.
+            'arm_role_lifecycles'       => $GLOBALS['arm_test_lifecycle_db'] ?? array(),
+            'arm_role_lifecycle_events' => $GLOBALS['arm_test_lifecycle_events_db'] ?? array(),
         );
     }
 
@@ -233,8 +236,64 @@ class ARMTestWPDB {
         );
     }
 
+    /**
+     * Role Lifecycle reader: models the small SQL set the lifecycle
+     * repository emits (WHERE id/status/expiry/user/role/lifecycle_id,
+     * ORDER BY id, LIMIT) so expiration and history are testable end to end.
+     */
+    private static function select_lifecycle_rows( array $rows, string $query ): array {
+        $flat = str_replace( "'", '', (string) $query );
+
+        $filtered = array();
+        foreach ( $rows as $row ) {
+            $ok = true;
+
+            if ( preg_match( '/\bWHERE id = (\d+)/', $flat, $m ) ) {
+                $ok = (string) ( $row['id'] ?? '' ) === $m[1];
+            }
+            if ( $ok && preg_match( '/\blifecycle_id = (\d+)/', $flat, $m ) ) {
+                $ok = (string) ( $row['lifecycle_id'] ?? '' ) === $m[1];
+            }
+            if ( $ok && preg_match( '/\bstatus = (\w+)/', $flat, $m ) ) {
+                $ok = (string) ( $row['status'] ?? '' ) === $m[1];
+            }
+            if ( $ok && preg_match( '/\buser_id = (\d+)/', $flat, $m ) ) {
+                $ok = (string) ( $row['user_id'] ?? '' ) === $m[1];
+            }
+            if ( $ok && preg_match( '/\brole_key = (\S+)/', $flat, $m ) ) {
+                $ok = (string) ( $row['role_key'] ?? '' ) === trim( $m[1], ',' );
+            }
+            if ( $ok && preg_match( '/\bexpires_at <= ([0-9\-: ]+)/', $flat, $m ) ) {
+                $ok = strcmp( (string) ( $row['expires_at'] ?? '' ), trim( $m[1] ) ) <= 0;
+            }
+
+            if ( $ok ) {
+                $filtered[] = $row;
+            }
+        }
+
+        $desc = false !== strpos( $flat, 'ORDER BY id DESC' );
+        usort(
+            $filtered,
+            static function ( $a, $b ) use ( $desc ) {
+                $cmp = (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+                return $desc ? -$cmp : $cmp;
+            }
+        );
+
+        if ( preg_match( '/\bLIMIT (\d+)/', $flat, $m ) ) {
+            $filtered = array_slice( $filtered, 0, (int) $m[1] );
+        }
+
+        return array_values( $filtered );
+    }
+
     public function table_select( string $table_name, $query ) {
         $rows = self::tracked_stores()[ $table_name ] ?? array();
+
+        if ( 'arm_role_lifecycles' === $table_name || 'arm_role_lifecycle_events' === $table_name ) {
+            return self::select_lifecycle_rows( $rows, (string) $query );
+        }
         // WP-6B (DATA-009/DATA-010/DATA-015): the audit log is now served by
         // a dedicated reader that honors the WHERE predicates, the ORDER BY
         // (including the created_at/id determinism contract) and LIMIT/OFFSET
@@ -242,6 +301,39 @@ class ARMTestWPDB {
         // made every audit-listing behavior untestable.
         if ( 'arm_audit_log' === $table_name ) {
             return self::select_audit_rows( $rows, (string) $query );
+        }
+        // SRM-1115-003: keyset-paginated identity projection used by the
+        // duplicate scan and the batched hash rewrite. Honors WHERE id >,
+        // ORDER BY id ASC and LIMIT like a real engine.
+        if ( preg_match( '/SELECT id, item_type, item_key, .*FROM/i', (string) $query )
+            && preg_match( '/ORDER BY id ASC LIMIT/i', (string) $query ) ) {
+            $want_hash = false !== stripos( (string) $query, 'item_hash' );
+            $after     = preg_match( '/WHERE id > (\d+)/i', (string) $query, $m1 ) ? (int) $m1[1] : 0;
+            $limit     = preg_match( '/LIMIT (\d+)/i', (string) $query, $m2 ) ? (int) $m2[1] : count( $rows );
+            $projected = array();
+            foreach ( $rows as $row ) {
+                $id = (int) ( $row['id'] ?? 0 );
+                if ( $id <= $after ) {
+                    continue;
+                }
+                $out = array(
+                    'id'        => $id,
+                    'item_type' => array_key_exists( 'item_type', $row ) ? (string) $row['item_type'] : '',
+                    'item_key'  => array_key_exists( 'item_key', $row ) ? (string) $row['item_key'] : '',
+                    'role_key'  => array_key_exists( 'role_key', $row ) ? $row['role_key'] : null,
+                );
+                if ( $want_hash ) {
+                    $out['item_hash'] = array_key_exists( 'item_hash', $row ) ? (string) $row['item_hash'] : '';
+                }
+                $projected[] = $out;
+            }
+            usort(
+                $projected,
+                static function ( $a, $b ) {
+                    return $a['id'] <=> $b['id'];
+                }
+            );
+            return array_slice( $projected, 0, max( 0, $limit ) );
         }
         if ( false !== strpos( (string) $query, 'COUNT(*)' ) ) {
             return self::count_rows_for( $rows, (string) $query );
@@ -420,6 +512,9 @@ class ARMTestWPDB {
             'arm_audit_log'          => 'arm_test_audit_db',
             // WP-6B (DATA-008): modeled snapshots store.
             'arm_snapshots'          => 'arm_test_snapshot_db',
+            // Role Lifecycle (1.1.5): assignments + event history.
+            'arm_role_lifecycles'       => 'arm_test_lifecycle_db',
+            'arm_role_lifecycle_events' => 'arm_test_lifecycle_events_db',
         );
         foreach ( $store_globals as $table_name => $store_global ) {
             if ( false !== strpos( (string) $table, $table_name ) ) {
@@ -459,6 +554,41 @@ class ARMTestWPDB {
                     }
                 }
             }
+        }
+
+        // Role Lifecycle: apply id-keyed updates (claim/release/renew/cancel)
+        // to the modeled rows and report the REAL affected-row count, because
+        // the duplicate-execution guard depends on exactly 1.
+        		if ( false !== strpos( (string) $table, 'arm_role_lifecycles' ) && isset( $where['id'] ) ) {
+			// A modeled row-count/failure result wins and consumes the flag, so
+			// a "lost claim" (0 rows) is exercised without mutating the row.
+			if ( isset( $GLOBALS['arm_test_wpdb_update_result'] ) ) {
+				$result = $GLOBALS['arm_test_wpdb_update_result'];
+				unset( $GLOBALS['arm_test_wpdb_update_result'] );
+				return $result;
+			}
+
+			$matched = 0;
+            foreach ( $GLOBALS['arm_test_lifecycle_db'] as $i => $row ) {
+                if ( (string) ( $row['id'] ?? '' ) !== (string) $where['id'] ) {
+                    continue;
+                }
+                $all_match = true;
+                foreach ( (array) $where as $column => $value ) {
+                    if ( (string) ( $row[ $column ] ?? '' ) !== (string) $value ) {
+                        $all_match = false;
+                        break;
+                    }
+                }
+                if ( ! $all_match ) {
+                    continue;
+                }
+                ++$matched;
+                foreach ( (array) $data as $column => $value ) {
+                    $GLOBALS['arm_test_lifecycle_db'][ $i ][ $column ] = $value;
+                }
+            }
+            return $matched;
         }
 
         // WP-6A (DATA-003): id-keyed updates on the tracked audit store are
@@ -558,6 +688,22 @@ class ARMTestWPDB {
             return 1;
         }
 
+        // SRM-1115-010: assignment rows can be deleted (compensating cleanup
+        // after a failed role grant), modeled like the other tracked stores.
+        if ( false !== strpos( (string) $table, 'arm_role_lifecycles' ) && isset( $where['id'] ) ) {
+            $matched = 0;
+            foreach ( $GLOBALS['arm_test_lifecycle_db'] as $i => $row ) {
+                if ( (string) ( $row['id'] ?? '' ) === (string) $where['id'] ) {
+                    unset( $GLOBALS['arm_test_lifecycle_db'][ $i ] );
+                    ++$matched;
+                }
+            }
+            if ( $matched > 0 ) {
+                $GLOBALS['arm_test_lifecycle_db'] = array_values( $GLOBALS['arm_test_lifecycle_db'] );
+            }
+            return $matched;
+        }
+
         // Phase 3: id-keyed deletes on the tracked attribution store are
         // APPLIED to the in-memory rows (mirrors the update() modeling) so
         // reconcile/lifecycle tests can assert post-deletion state.
@@ -590,6 +736,46 @@ class ARMTestWPDB {
             unset( $GLOBALS['arm_test_wpdb_throw_next'] );
             throw new \RuntimeException( 'arm_test: modeled storage exception' );
         }
+        // SRM-1115-010: atomic lifecycle claim (`UPDATE ... WHERE status='active'
+        // AND expires_at <= now`) is modeled with its real compare-and-set
+        // semantics so expiry re-checks and lost claims are exercised.
+        if ( preg_match( '/^\s*UPDATE\s+[`\w]*arm_role_lifecycles[`]?\s+SET\s/i', (string) $query )
+            && preg_match( '/\bWHERE\b(.*)$/is', (string) $query, $wm ) ) {
+            $where = $wm[1];
+            if ( false !== stripos( $where, 'expires_at <=' ) && preg_match( '/\bstatus\s*=\s*[\'"]?active[\'"]?/i', $where ) ) {
+                if ( isset( $GLOBALS['arm_test_wpdb_update_result'] ) ) {
+                    $result = $GLOBALS['arm_test_wpdb_update_result'];
+                    unset( $GLOBALS['arm_test_wpdb_update_result'] );
+                    if ( false === $result ) {
+                        $this->last_error = 'Modeled lifecycle claim failure';
+                        return false;
+                    }
+                    return (int) $result;
+                }
+                if ( ! preg_match( '/\bid\s*=\s*(\d+)/i', $where, $im )
+                    || ! preg_match( '/([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})/', $where, $em ) ) {
+                    return 0;
+                }
+                $now     = $em[1];
+                $matched = 0;
+                foreach ( $GLOBALS['arm_test_lifecycle_db'] as $i => $row ) {
+                    if ( (string) ( $row['id'] ?? '' ) !== $im[1] ) {
+                        continue;
+                    }
+                    if ( 'active' !== (string) ( $row['status'] ?? '' ) ) {
+                        continue;
+                    }
+                    if ( strcmp( (string) ( $row['expires_at'] ?? '' ), $now ) > 0 ) {
+                        continue;
+                    }
+                    ++$matched;
+                    $GLOBALS['arm_test_lifecycle_db'][ $i ]['status']        = 'expired';
+                    $GLOBALS['arm_test_lifecycle_db'][ $i ]['last_event_at'] = $now;
+                    $GLOBALS['arm_test_lifecycle_db'][ $i ]['updated_at']    = $now;
+                }
+                return $matched;
+            }
+        }
         // v1.1.4 legacy-hash migration modeling: apply the two migration ALTERs
         // to the modeled registries so the idempotency guards and verification
         // observe consistent state.
@@ -617,6 +803,11 @@ class ARMTestWPDB {
         // model must remember the new width — otherwise a rerun would keep
         // "seeing" the legacy VARCHAR(191) and re-issue the ALTER forever.
         if ( preg_match( '/ALTER TABLE ([^ ;]+) MODIFY (?:COLUMN )?object_key VARCHAR\((\d+)\)/', (string) $query, $m ) ) {
+            if ( ! empty( $GLOBALS['arm_test_audit_widen_fail'] ) ) {
+                unset( $GLOBALS['arm_test_audit_widen_fail'] );
+                $this->last_error = 'Modeled object_key widen failure';
+                return false;
+            }
             $key = $this->table_key( $m[1] );
             foreach ( (array) ( $GLOBALS['arm_test_table_columns'][ $key ] ?? array() ) as $idx => $column ) {
                 if ( is_array( $column ) && 'object_key' === ( $column['Field'] ?? null ) ) {
@@ -628,11 +819,28 @@ class ARMTestWPDB {
         if ( preg_match( '/ALTER TABLE ([^ ;]+) ADD COLUMN item_hash/', (string) $query, $m ) ) {
             $key = $this->table_key( $m[1] );
             foreach ( (array) ( $GLOBALS['arm_test_table_columns'][ $key ] ?? null ) as $idx => $name ) {
-                if ( 'item_hash' === $name ) {
+                if ( 'item_hash' === $name || ( is_array( $name ) && 'item_hash' === ( $name['Field'] ?? null ) ) ) {
                     return 0;
                 }
             }
             $GLOBALS['arm_test_table_columns'][ $key ][] = 'item_hash';
+            return 1;
+        }
+        // SRM-1115-003: additive column creation for legacy/partial tables
+        // (role_key, item_type, item_key, object_key). Records the column in
+        // the modeled column inventory so idempotency and post-state probes
+        // observe it.
+        if ( preg_match( '/ALTER TABLE ([^ ;]+) ADD COLUMN (\w+)/', (string) $query, $m ) ) {
+            $key = $this->table_key( $m[1] );
+            if ( isset( $GLOBALS['arm_test_table_columns'][ $key ] ) && is_array( $GLOBALS['arm_test_table_columns'][ $key ] ) ) {
+                $known = array();
+                foreach ( $GLOBALS['arm_test_table_columns'][ $key ] as $entry ) {
+                    $known[] = is_array( $entry ) ? ( $entry['Field'] ?? '' ) : (string) $entry;
+                }
+                if ( ! in_array( $m[2], $known, true ) ) {
+                    $GLOBALS['arm_test_table_columns'][ $key ][] = $m[2];
+                }
+            }
             return 1;
         }
         // Non-unique blueprint indexes (object_lookup prefix, rolled_back_lookup)
@@ -692,6 +900,7 @@ class ARMTestWPDB {
     }
 
     public function get_results( $query, $output = null ) {
+        $GLOBALS['arm_test_get_results_queries'][] = (string) $query;
         // WP-2: same one-shot thrown-exception injection as query() above.
         if ( ! empty( $GLOBALS['arm_test_wpdb_throw_next'] ) ) {
             unset( $GLOBALS['arm_test_wpdb_throw_next'] );

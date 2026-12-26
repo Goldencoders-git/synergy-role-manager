@@ -54,6 +54,13 @@ class AttributionResolver {
 	 * @return void
 	 */
 	public static function reconcile_all_scheduled(): void {
+		// LICENSE GATE: scheduled attribution maintenance is a
+		// License-Protected Feature. Denying the run is enforcement; it never
+		// deletes, rewrites or re-seeds existing attribution rows.
+		if ( ! \SynergyRoleManager\Licensing\LicenseManager::is_active() ) {
+			return;
+		}
+
 		try {
 			self::reconcile_all();
 		} catch ( \Throwable $e ) {
@@ -257,7 +264,7 @@ class AttributionResolver {
 	 * (never silently clobbered) and confidence ranking (higher confidence
 	 * sources win over lower confidence ones for the same item).
 	 */
-	private static function upsert_attribution( string $item_type, string $item_key, ?string $role_key, string $source, string $confidence, string $layer ): void {
+	private static function upsert_attribution( string $item_type, string $item_key, ?string $role_key, string $source, string $confidence, string $layer ): bool {
 		global $wpdb;
 		$table = Database::table( 'source_attribution' );
 
@@ -266,7 +273,7 @@ class AttributionResolver {
 		// Null-coalesce: minimal/legacy rows may lack the flag column value
 		// (the safe interpretation is "not a manual override").
 		if ( $existing && (int) ( $existing['is_manually_overridden'] ?? 0 ) === 1 ) {
-			return; // never overwrite a manual admin decision automatically.
+			return true; // never overwrite a manual admin decision automatically.
 		}
 
 		if ( $existing ) {
@@ -275,10 +282,12 @@ class AttributionResolver {
 			$new_rank        = $confidence_rank[ $confidence ] ?? 0;
 
 			if ( $new_rank < $existing_rank ) {
-				return; // don't downgrade an existing higher-confidence attribution.
+				return true; // don't downgrade an existing higher-confidence attribution.
 			}
 
-			$wpdb->update(
+			// SRM-1115-020: a failed attribution UPDATE is surfaced instead
+			// of being silently discarded.
+			$updated = $wpdb->update(
 				$table,
 				array(
 					'source_type'        => self::source_type_from_label( $source ),
@@ -291,6 +300,22 @@ class AttributionResolver {
 				array( '%s', '%s', '%s', '%s', '%s' ),
 				array( '%d' )
 			);
+
+			if ( false === $updated ) {
+				error_log(
+					sprintf(
+						'[synergy-role-manager] source_attribution: UPDATE failed for item_type=%s item_key=%s role_key=%s (row id=%d, wpdb: %s); the new attribution was NOT persisted.',
+						$item_type,
+						$item_key,
+						var_export( $role_key, true ),
+						(int) $existing['id'],
+						isset( $wpdb->last_error ) && '' !== $wpdb->last_error ? (string) $wpdb->last_error : '(no wpdb error string)'
+					)
+				);
+				return false;
+			}
+
+			return true;
 		} else {
 			// wpdb consumes format lists POSITIONALLY; keyed order matches the
 			// row below 1:1 (role_key null is written as SQL NULL by wpdb core,
@@ -312,6 +337,7 @@ class AttributionResolver {
 				),
 				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 			);
+			return true;
 		}
 	}
 
@@ -1084,8 +1110,9 @@ class AttributionResolver {
 		// Wrong unsupported claim (e.g. 'core' from baseline-only semantics):
 		// deterministic correction, preserving the row id and identity.
 		global $wpdb;
-		$wpdb->update(
-			Database::table( 'source_attribution' ),
+		$table   = Database::table( 'source_attribution' );
+		$updated = $wpdb->update(
+			$table,
 			array(
 				'source_type'       => self::source_type_from_label( $evidence[0] ),
 				'source_name'       => $evidence[0],
@@ -1097,6 +1124,21 @@ class AttributionResolver {
 			array( '%s', '%s', '%s', '%s', '%s' ),
 			array( '%d' )
 		);
+
+		// SRM-1115-020: report a failed correction; never log that the row
+		// was re-classified when the write did not land.
+		if ( false === $updated ) {
+			error_log(
+				sprintf(
+					'[synergy-role-manager] Attribution: layer-3 re-classification UPDATE failed for row %s (id=%d, wpdb: %s); the row keeps its previous values.',
+					$map_key,
+					(int) $existing['id'],
+					isset( $wpdb->last_error ) && '' !== $wpdb->last_error ? (string) $wpdb->last_error : '(no wpdb error string)'
+				)
+			);
+			return;
+		}
+
 		error_log(
 			'[synergy-role-manager] Attribution: layer-3 row ' . $map_key . ' re-classified from '
 			. (string) $existing['source'] . '/' . (string) $existing['confidence'] . ' to '

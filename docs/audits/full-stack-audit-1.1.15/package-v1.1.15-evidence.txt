@@ -1,0 +1,25 @@
+﻿===== v1.1.15 package manifest =====
+{
+    "plugin": "synergy-role-manager",
+    "version": "1.1.15",
+    "created_utc": "2026-12-10T23:30:00Z",
+    "archive": "synergy-role-manager-1.1.15.zip",
+    "archive_size": 1834352,
+    "sha256": "A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0",
+    "note": "Re-created after adding assets/css/admin-notices.css, which publish.ps1 does not stage."
+}
+===== package entry lines 86-152 =====
+===== license artifact hash =====
+
+Algorithm       Hash                                                                   Path                            
+---------       ----                                                                   ----                            
+SHA1            134014E533F02DB93D96CF014695FC12ECC7AE28                               D:\wamp64\www\wordpressProjec...
+
+
+
+===== package zip hash =====
+manifest.json 380 SHA256=226AFACC2CA75E7489628F886B2E9C0B3FE1224168DBCE718BD188AC1992BB8B
+synergy-role-manager-1.1.15.zip 1834352 SHA256=A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0
+LICENSE_FILE_IN_PACKAGE=no
+ASSETS_SRC_IN_PACKAGE=no
+TESTS_IN_PACKAGE=no

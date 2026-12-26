@@ -88,6 +88,26 @@ export function guideScreenshotImage(name, language) {
 	return images && images[name] ? images[name] : null;
 }
 
+// Intrinsic dimensions of the bundled guide screenshots, per language folder.
+// They are declared here so every figure reserves its final aspect ratio before
+// a lazy image loads: the guide's scroll-spy and table-of-contents scrolling
+// rely on section positions staying stable while images arrive (F-04).
+// Unknown future files simply render without a reserved ratio until loaded.
+export const GUIDE_IMAGE_DIMENSIONS = {
+	'attribution-baseline': { width: 1757, height: 1062 },
+	attribution: { width: 1744, height: 2496 },
+	audit: { width: 1755, height: 783 },
+	dashboard: { width: 1775, height: 853 },
+	'matrix-save': { width: 1763, height: 755 },
+	matrix: { width: 1751, height: 755 },
+	overview: { width: 1771, height: 840 },
+	'roles-create': { width: 1757, height: 795 },
+	roles: { width: 1764, height: 919 },
+	'rules-form': { width: 1754, height: 835 },
+	rules: { width: 1764, height: 640 },
+	settings: { width: 817, height: 667 },
+};
+
 export default function GuideScreenshot({ name, caption }) {
 	const { t } = useTranslation();
 	// The WordPress admin language - the same value that drives the panel's
@@ -96,6 +116,7 @@ export default function GuideScreenshot({ name, caption }) {
 	const image = guideScreenshotImage(name, language);
 	const path = guideScreenshotPath(name, language);
 	const alt = caption || t('guide.title');
+	const dimensions = image ? GUIDE_IMAGE_DIMENSIONS[name] : null;
 
 	return (
 		<Box
@@ -116,6 +137,9 @@ export default function GuideScreenshot({ name, caption }) {
 						display: 'block',
 						width: '100%',
 						height: 'auto',
+						// Reserve the final height before the lazy image loads so
+						// sections below never jump while the user is navigating.
+						aspectRatio: dimensions ? `${dimensions.width} / ${dimensions.height}` : undefined,
 						maxWidth: 960,
 						borderRadius: 1,
 						border: '1px solid',

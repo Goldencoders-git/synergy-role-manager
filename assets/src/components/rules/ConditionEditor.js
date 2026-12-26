@@ -9,8 +9,10 @@ import {
 	MenuItem,
 	Chip,
 	Typography,
+	Tooltip,
+	Autocomplete,
 } from '@mui/material';
-import { Delete } from '@mui/icons-material';
+import { Delete, ArrowUpward, ArrowDownward } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -20,23 +22,65 @@ const ACCENT_BY_TYPE = {
 	ip: '#6d28d9',
 	ownership: '#b45309',
 	user_meta: '#0369a1',
+	role: '#0f766e',
+	user_identity: '#0369a1',
+	login_state: '#7c3aed',
+	content_type: '#be123c',
+	content_item: '#be123c',
+	taxonomy: '#be123c',
 };
 
-export default function ConditionEditor({ condition, onChange, onRemove, testIdPrefix = 'condition' }) {
+/**
+ * Splits a comma separated text field into a clean list. Content IDs and
+ * user IDs share this helper so both stay numeric-only.
+ */
+const parseList = (raw) =>
+	String(raw || '')
+		.split(',')
+		.map((part) => part.trim())
+		.filter(Boolean);
+
+const parseIds = (raw) => parseList(raw).map((part) => Number(part)).filter((n) => Number.isInteger(n) && n > 0);
+
+/**
+ * One condition card of the visual rule builder.
+ *
+ * The card shows a human-readable title, only the fields that belong to the
+ * selected condition type, and explicit move up/down controls so the order
+ * (which is also the AND/OR reading order) can be changed with the mouse or
+ * the keyboard.
+ */
+export default function ConditionEditor({
+	condition,
+	onChange,
+	onRemove,
+	onMoveUp,
+	onMoveDown,
+	canMoveUp = false,
+	canMoveDown = false,
+	roleOptions = [],
+	testIdPrefix = 'condition',
+}) {
 	const { t } = useTranslation();
 
 	// IP text-area editing draft. The committed condition value is a
 	// NORMALIZED list (trimmed, blank-filtered), so rendering
 	// `(ips || []).join('\n')` as the controlled value swallows in-progress
-	// separators while typing: a just-typed newline parses away, the
-	// round-trip re-render drops it, and the next keystroke GLUES onto the
-	// previous entry ("192.168.1.110.0.0.0/8"). `ipDraft` keeps the raw
-	// on-screen text for the focused textarea only. Parsing, whitespace
-	// trimming, blank-line filtering and the onChange payload contract are
-	// unchanged; the committed value remains the single source of truth and
-	// the draft is discarded on blur (the display then snaps to the
-	// normalized list).
+	// separators while typing. `ipDraft` keeps the raw on-screen text for the
+	// focused textarea only; the committed value stays the single source of
+	// truth.
 	const [ipDraft, setIpDraft] = React.useState(null);
+	// SRM-1115-014: the remaining list fields follow the same draft pattern.
+	// The committed value is parsed (normalized ID/type list), so rendering
+	// its `.join(', ')` back as the controlled value would erase a trailing
+	// comma/space between keystrokes and make incremental multi-ID entry
+	// impossible. Each draft preserves the raw on-screen text while typing
+	// and is normalized on blur; parsing still happens on every change so
+	// the committed value never lags behind.
+	const [userIdDraft, setUserIdDraft] = React.useState(null);
+	const [postTypeDraft, setPostTypeDraft] = React.useState(null);
+	const [postIdDraft, setPostIdDraft] = React.useState(null);
+	const [termIdDraft, setTermIdDraft] = React.useState(null);
 
 	const updateValue = (patch) => {
 		onChange({ ...condition, value: { ...condition.value, ...patch } });
@@ -59,12 +103,43 @@ export default function ConditionEditor({ condition, onChange, onRemove, testIdP
 		>
 			<CardContent>
 				<Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.5 }}>
-					<Typography variant="subtitle2">
-						{t(`rules.conditionTypes.${condition.type}`)}
-					</Typography>
-					<IconButton size="small" onClick={onRemove} aria-label={t('rules.removeCondition')} data-testid={`${testIdPrefix}-remove`}>
-						<Delete fontSize="small" />
-					</IconButton>
+					<Typography variant="subtitle2">{t(`rules.conditionTypes.${condition.type}`)}</Typography>
+					<Stack direction="row" spacing={0.25}>
+						<Tooltip title={t('contentAccess.moveUp')}>
+							<span>
+								<IconButton
+									size="small"
+									onClick={onMoveUp}
+									disabled={!canMoveUp}
+									aria-label={t('contentAccess.moveUp')}
+									data-testid={`${testIdPrefix}-move-up`}
+								>
+									<ArrowUpward fontSize="small" />
+								</IconButton>
+							</span>
+						</Tooltip>
+						<Tooltip title={t('contentAccess.moveDown')}>
+							<span>
+								<IconButton
+									size="small"
+									onClick={onMoveDown}
+									disabled={!canMoveDown}
+									aria-label={t('contentAccess.moveDown')}
+									data-testid={`${testIdPrefix}-move-down`}
+								>
+									<ArrowDownward fontSize="small" />
+								</IconButton>
+							</span>
+						</Tooltip>
+						<IconButton
+							size="small"
+							onClick={onRemove}
+							aria-label={t('rules.removeCondition')}
+							data-testid={`${testIdPrefix}-remove`}
+						>
+							<Delete fontSize="small" />
+						</IconButton>
+					</Stack>
 				</Stack>
 
 				{condition.type === 'time' && (
@@ -136,9 +211,6 @@ export default function ConditionEditor({ condition, onChange, onRemove, testIdP
 							placeholder="192.168.1.1&#10;10.0.0.0/8"
 							value={ipDraft ?? (condition.value?.ips || []).join('\n')}
 							onChange={(e) => {
-								// Keep the raw text on screen while editing (see the
-								// ipDraft note above) and commit the SAME normalized
-								// list as before: trim every line, drop blank lines.
 								setIpDraft(e.target.value);
 								updateValue({ ips: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) });
 							}}
@@ -149,11 +221,6 @@ export default function ConditionEditor({ condition, onChange, onRemove, testIdP
 				)}
 
 				{condition.type === 'ownership' && (
-					// NOT a defect: the server contract supports exactly one
-					// object type ('post') and adds no second field on top of
-					// it (RuleRepository::validate_condition). The helper text
-					// makes that design explicit instead of looking like a
-					// missing dependent field.
 					<TextField
 						select
 						size="small"
@@ -197,6 +264,125 @@ export default function ConditionEditor({ condition, onChange, onRemove, testIdP
 							onChange={(e) => updateValue({ meta_value: e.target.value })}
 							fullWidth
 							inputProps={{ 'data-testid': `${testIdPrefix}-meta-value` }}
+						/>
+					</Stack>
+				)}
+
+				{condition.type === 'role' && (
+					<Stack spacing={2}>
+						<Autocomplete
+							multiple
+							size="small"
+							options={(roleOptions || []).map((role) => role.role_key)}
+							value={condition.value?.roles || []}
+							onChange={(_, value) => updateValue({ roles: value })}
+							getOptionLabel={(option) => {
+								const role = (roleOptions || []).find((item) => item.role_key === option);
+								return role ? role.display_name || option : option;
+							}}
+							renderInput={(params) => (
+								<TextField
+									{...params}
+									label={t('rules.fields.roles')}
+									inputProps={{ ...params.inputProps, 'data-testid': `${testIdPrefix}-roles` }}
+								/>
+							)}
+						/>
+						<TextField
+							select
+							size="small"
+							label={t('rules.fields.roleMatch')}
+							value={condition.value?.match || 'any'}
+							onChange={(e) => updateValue({ match: e.target.value })}
+							SelectProps={{ 'data-testid': `${testIdPrefix}-role-match-root` }}
+						>
+							<MenuItem value="any">{t('rules.fields.roleMatchAny')}</MenuItem>
+							<MenuItem value="all">{t('rules.fields.roleMatchAll')}</MenuItem>
+						</TextField>
+					</Stack>
+				)}
+
+				{condition.type === 'user_identity' && (
+					<TextField
+						size="small"
+						fullWidth
+						label={t('rules.fields.userIds')}
+						value={userIdDraft ?? (condition.value?.user_ids || []).join(', ')}
+						onChange={(e) => {
+							setUserIdDraft(e.target.value);
+							updateValue({ user_ids: parseIds(e.target.value) });
+						}}
+						onBlur={() => setUserIdDraft(null)}
+						inputProps={{ 'data-testid': `${testIdPrefix}-user-ids` }}
+					/>
+				)}
+
+				{condition.type === 'login_state' && (
+					<TextField
+						select
+						size="small"
+						fullWidth
+						label={t('rules.fields.loginState')}
+						value={condition.value?.state || 'authenticated'}
+						onChange={(e) => updateValue({ state: e.target.value })}
+						SelectProps={{ 'data-testid': `${testIdPrefix}-login-state-root` }}
+					>
+						<MenuItem value="authenticated">{t('rules.fields.loginAuthenticated')}</MenuItem>
+						<MenuItem value="anonymous">{t('rules.fields.loginAnonymous')}</MenuItem>
+					</TextField>
+				)}
+
+				{condition.type === 'content_type' && (
+					<TextField
+						size="small"
+						fullWidth
+						label={t('rules.fields.postTypes')}
+						value={postTypeDraft ?? (condition.value?.post_types || []).join(', ')}
+						onChange={(e) => {
+							setPostTypeDraft(e.target.value);
+							updateValue({ post_types: parseList(e.target.value) });
+						}}
+						onBlur={() => setPostTypeDraft(null)}
+						inputProps={{ 'data-testid': `${testIdPrefix}-post-types` }}
+					/>
+				)}
+
+				{condition.type === 'content_item' && (
+					<TextField
+						size="small"
+						fullWidth
+						label={t('rules.fields.postIds')}
+						value={postIdDraft ?? (condition.value?.post_ids || []).join(', ')}
+						onChange={(e) => {
+							setPostIdDraft(e.target.value);
+							updateValue({ post_ids: parseIds(e.target.value) });
+						}}
+						onBlur={() => setPostIdDraft(null)}
+						inputProps={{ 'data-testid': `${testIdPrefix}-post-ids` }}
+					/>
+				)}
+
+				{condition.type === 'taxonomy' && (
+					<Stack spacing={2}>
+						<TextField
+							size="small"
+							fullWidth
+							label={t('rules.fields.taxonomyName')}
+							value={condition.value?.taxonomy || ''}
+							onChange={(e) => updateValue({ taxonomy: e.target.value })}
+							inputProps={{ 'data-testid': `${testIdPrefix}-taxonomy` }}
+						/>
+						<TextField
+							size="small"
+							fullWidth
+							label={t('rules.fields.termIds')}
+							value={termIdDraft ?? (condition.value?.term_ids || []).join(', ')}
+							onChange={(e) => {
+								setTermIdDraft(e.target.value);
+								updateValue({ term_ids: parseIds(e.target.value) });
+							}}
+							onBlur={() => setTermIdDraft(null)}
+							inputProps={{ 'data-testid': `${testIdPrefix}-term-ids` }}
 						/>
 					</Stack>
 				)}

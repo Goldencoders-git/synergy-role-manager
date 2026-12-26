@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppBar, Box, Toolbar } from '@mui/material';
 import UserGuidePage, { GUIDE_SECTIONS, guideSectionDomId } from '../../assets/src/pages/UserGuidePage';
 import GuideScreenshot, {
 	GUIDE_LANGUAGES,
@@ -24,6 +25,36 @@ function mountGuide(options = {}) {
 	cy.mount(
 		withProviders(<UserGuidePage />, { direction: 'rtl', language: 'fa', ...options })
 	);
+}
+
+// Mirrors the live shell geometry that exposed F-04: notices above the app
+// push a sticky app bar down at the top of the page, then the bar docks at
+// its sticky offset as soon as the guide scrolls. The standalone reading-line
+// fallback cannot reproduce that, so this fixture provides a real `.MuiAppBar-root`
+// followed by the real page.
+function mountStickyGuideFixture(options = {}) {
+	cy.mount(
+		withProviders(
+			<Box data-testid="sticky-guide-fixture">
+				<Box data-testid="fixture-notice-space" sx={{ height: 158, flexShrink: 0 }} />
+				<AppBar position="sticky" sx={{ top: 0 }} data-testid="fixture-guide-appbar">
+					<Toolbar />
+				</AppBar>
+				<UserGuidePage />
+			</Box>,
+			{ direction: 'rtl', language: 'fa', ...options }
+		)
+	);
+}
+
+function guideGeometry(win) {
+	const bar = win.document.querySelector('.MuiAppBar-root');
+	const barRect = bar.getBoundingClientRect();
+	return {
+		barBottom: barRect.bottom,
+		barHeight: barRect.height,
+		readingLine: Math.round(barRect.bottom + 20),
+	};
 }
 
 // The twelve screenshot names, in guide order.
@@ -177,6 +208,142 @@ describe('<UserGuidePage /> - table of contents', () => {
 		cy.get('[data-testid="guide-sidebar"]').should('exist');
 		cy.get('[data-testid="guide-back-to-top"]').should('contain', 'بازگشت به بالا');
 	});
+
+	it('lands the selected section on the reading line and keeps it active after smooth scrolling', () => {
+		mountGuide();
+
+		cy.get('[data-testid="guide-toc-roles"]').click();
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+
+		// Let the smooth scroll and its lock window settle; the lazy-image
+		// layout stability must keep Roles highlighted and positioned below
+		// the sticky header (the standalone guide uses the 140px default).
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+		cy.get('[data-testid="guide-section-roles"]').should(($section) => {
+			const top = $section[0].getBoundingClientRect().top;
+			expect(top, 'roles heading top').to.be.within(118, 162);
+		});
+	});
+
+	it('keeps the mobile jump menu value and active marker synchronized after selection', () => {
+		cy.viewport(390, 844);
+		mountGuide();
+
+		cy.get('[data-testid="guide-toc-select"]')
+			.should('have.value', 'getting-started');
+		cy.get('[data-testid="guide-toc-select"]')
+			.parents('.MuiInputBase-root')
+			.click();
+		cy.get('[role="option"][data-value="audit"]').click();
+
+		cy.get('[data-testid="guide-toc-select"]').should('have.value', 'audit');
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-select"]').should('have.value', 'audit');
+		cy.get('[data-testid="guide-toc-audit"]').should('have.attr', 'aria-current', 'true');
+	});
+});
+
+describe('<UserGuidePage /> - sticky app bar & notices geometry (F-04)', () => {
+	afterEach(() => {
+		i18n.changeLanguage('fa');
+	});
+
+	it('lands on the docked reading line when notices push the sticky bar down at the top', () => {
+		cy.viewport(1280, 900);
+		mountStickyGuideFixture();
+
+		// Confirm the fixture starts with the bar pushed below the notices,
+		// so a target computed from the top-of-page rect is genuinely stale.
+		cy.window().then((win) => {
+			const top = guideGeometry(win);
+			const dockedLine = top.barHeight + 20;
+			expect(top.readingLine - dockedLine, 'notice push distance').to.be.greaterThan(100);
+		});
+
+		cy.get('[data-testid="guide-toc-roles"]').click();
+
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+		cy.get('[data-testid="guide-toc-matrix"]').should('not.have.attr', 'aria-current');
+		cy.get('[data-testid="guide-toc-select"]').should('not.be.visible');
+		cy.window().then((win) => {
+			const line = guideGeometry(win).readingLine;
+			const section = win.document.querySelector('[data-testid="guide-section-roles"]');
+			const top = section.getBoundingClientRect().top;
+			expect(Math.abs(top - line), 'roles top vs live reading line').to.be.at.most(8);
+			const de = win.document.documentElement;
+			expect(de.scrollWidth - de.clientWidth, 'horizontal overflow').to.equal(0);
+		});
+	});
+
+	it('keeps the mobile jump menu and heading synchronized against the docked bar', () => {
+		cy.viewport(390, 844);
+		mountStickyGuideFixture();
+
+		cy.get('[data-testid="guide-toc-select"]')
+			.parents('.MuiInputBase-root')
+			.click();
+		cy.get('[role="option"][data-value="roles"]').click();
+
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-select"]').should('have.value', 'roles');
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+		cy.get('[data-testid="guide-toc-matrix"]').should('not.have.attr', 'aria-current');
+		cy.window().then((win) => {
+			const line = guideGeometry(win).readingLine;
+			const section = win.document.querySelector('[data-testid="guide-section-roles"]');
+			const top = section.getBoundingClientRect().top;
+			expect(Math.abs(top - line), 'mobile roles top vs live reading line').to.be.at.most(8);
+		});
+	});
+
+	it('updates the active section when the user scrolls manually after a jump', () => {
+		cy.viewport(1280, 900);
+		mountStickyGuideFixture();
+
+		cy.get('[data-testid="guide-toc-roles"]').click();
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+
+		cy.window().then((win) => {
+			const line = guideGeometry(win).readingLine;
+			const matrix = win.document.querySelector('[data-testid="guide-section-matrix"]');
+			const target = win.scrollY + matrix.getBoundingClientRect().top - line;
+			win.scrollTo(0, target);
+		});
+		cy.get('[data-testid="guide-toc-matrix"]').should('have.attr', 'aria-current', 'true');
+		cy.get('[data-testid="guide-toc-roles"]').should('not.have.attr', 'aria-current');
+
+		cy.window().then((win) => {
+			const line = guideGeometry(win).readingLine;
+			const audit = win.document.querySelector('[data-testid="guide-section-audit"]');
+			const target = win.scrollY + audit.getBoundingClientRect().top - line;
+			win.scrollTo(0, target);
+		});
+		cy.get('[data-testid="guide-toc-audit"]').should('have.attr', 'aria-current', 'true');
+	});
+
+	it('does not keep a stale reading-line measurement after the viewport changes', () => {
+		cy.viewport(1280, 900);
+		mountStickyGuideFixture();
+
+		cy.get('[data-testid="guide-toc-roles"]').click();
+		cy.wait(1200);
+		cy.get('[data-testid="guide-toc-roles"]').should('have.attr', 'aria-current', 'true');
+
+		cy.viewport(1024, 768);
+		cy.get('[data-testid="guide-toc-audit"]').click();
+		cy.wait(1200);
+
+		cy.get('[data-testid="guide-toc-audit"]').should('have.attr', 'aria-current', 'true');
+		cy.window().then((win) => {
+			const line = guideGeometry(win).readingLine;
+			const section = win.document.querySelector('[data-testid="guide-section-audit"]');
+			const top = section.getBoundingClientRect().top;
+			expect(Math.abs(top - line), 'audit top vs resized live reading line').to.be.at.most(8);
+		});
+	});
 });
 
 describe('<UserGuidePage /> - localisation', () => {
@@ -307,6 +474,19 @@ describe('<GuideScreenshot /> - rendered image contract', () => {
 		expect(guideScreenshotImage('overview', 'de'), 'unbundled language').to.be.null;
 	});
 
+	it('reserves the intrinsic aspect ratio of lazy screenshots so layout does not shift', () => {
+		mountGuide();
+
+		cy.get('[data-testid="guide-screenshot-matrix"] img').should(($img) => {
+			const element = $img[0];
+			const style = window.getComputedStyle(element);
+			expect(style.aspectRatio.replace(/\s+/g, '')).to.equal('1751/755');
+			const rect = element.getBoundingClientRect();
+			expect(rect.height, 'reserved height').to.be.greaterThan(0);
+			expect(rect.width / rect.height, 'rendered aspect ratio').to.be.closeTo(1751 / 755, 0.02);
+		});
+	});
+
 	it('resolves an image for every entry in both language folders', () => {
 		// The webpack context saw `en/` and `fa/`: every one of the twelve
 		// names resolves in both, so neither language can render a placeholder
@@ -384,5 +564,76 @@ describe('<GuideScreenshot /> - rendered image contract', () => {
 			'have.length',
 			SCREENSHOTS.length
 		);
+	});
+});
+
+describe('<UserGuidePage /> - complete page coverage (F-05)', () => {
+	afterEach(() => {
+		i18n.changeLanguage('fa');
+	});
+
+	it('documents Role Lifecycle, Access Inspector and Permission Simulator in navigation order', () => {
+		expect(GUIDE_SECTIONS).to.deep.equal([
+			'getting-started',
+			'dashboard',
+			'matrix',
+			'roles',
+			'lifecycle',
+			'attribution',
+			'audit',
+			'inspector',
+			'simulator',
+			'rules',
+			'settings',
+		]);
+
+		mountGuide();
+
+		cy.get('[data-testid="guide-content"] section').should('have.length', GUIDE_SECTIONS.length);
+		cy.get('[data-testid="guide-content"] section').then(($sections) => {
+			const ids = Array.from($sections).map((section) => section.dataset.guideSection);
+			expect(ids).to.deep.equal(GUIDE_SECTIONS);
+			expect(ids.indexOf('lifecycle')).to.be.greaterThan(ids.indexOf('roles'));
+			expect(ids.indexOf('lifecycle')).to.be.lessThan(ids.indexOf('attribution'));
+			expect(ids.indexOf('inspector')).to.be.greaterThan(ids.indexOf('audit'));
+			expect(ids.indexOf('inspector')).to.be.lessThan(ids.indexOf('simulator'));
+			expect(ids.indexOf('simulator')).to.be.lessThan(ids.indexOf('rules'));
+		});
+
+		['lifecycle', 'inspector', 'simulator'].forEach((id) => {
+			cy.get(`[data-testid="guide-section-${id}"]`)
+				.should('be.visible')
+				.within(() => {
+					cy.contains('h2', i18n.t(`guide.sections.${id}.title`)).should('be.visible');
+					cy.get('ul li').should('have.length.at.least', 4);
+					cy.get('ol li').should('have.length.at.least', 3);
+					cy.get(`[data-testid="guide-note-${id}"]`).should('not.be.empty');
+					cy.get('figure').should('have.length', 0);
+				});
+			cy.get(`[data-testid="guide-toc-${id}"]`).should(
+				'contain',
+				`${GUIDE_SECTIONS.indexOf(id) + 1}. `
+			);
+		});
+	});
+
+	it('renders localized English copy for the three new sections without placeholders', () => {
+		mountGuide();
+		cy.then(() => i18n.changeLanguage('en'));
+
+		cy.contains('h2', 'Role Lifecycle').should('be.visible');
+		cy.contains('h2', 'Access Inspector').should('be.visible');
+		cy.contains('h2', 'Permission Simulator').should('be.visible');
+
+		cy.get('[data-testid="guide-toc-lifecycle"]').should('contain', 'Role Lifecycle');
+		cy.get('[data-testid="guide-toc-inspector"]').should('contain', 'Access Inspector');
+		cy.get('[data-testid="guide-toc-simulator"]').should('contain', 'Permission Simulator');
+
+		cy.get('[data-testid="guide-section-lifecycle"]').should('contain', 'New time-limited assignment');
+		cy.get('[data-testid="guide-section-inspector"]').should('contain', 'Compare roles');
+		cy.get('[data-testid="guide-section-simulator"]').should('contain', 'read-only');
+
+		cy.get('[data-testid^="guide-screenshot-placeholder-"]').should('have.length', 0);
+		cy.get('[data-testid="guide-content"] figure').should('have.length', SCREENSHOTS.length);
 	});
 });

@@ -248,6 +248,21 @@ class RuleRepositoryTest extends TestCase {
 		}
 	}
 
+	/**
+	 * SRM-1115-008: plugin/theme/network/core administration capabilities are
+	 * protected from rule targeting.
+	 */
+	public function testProtectedCapabilityListCoversAdministrativeSubsystems(): void {
+		foreach ( [ 'install_plugins', 'update_plugins', 'install_themes', 'manage_network', 'update_core', 'unfiltered_html' ] as $required ) {
+			$this->assertTrue(
+				\SynergyRoleManager\Core\ProtectedTargets::is_protected_capability( $required ),
+				"{$required} must be protected"
+			);
+			$result = RuleRepository::create( $this->validPayload( [ 'capability_key' => $required ] ) );
+			$this->assertArrayHasKey( 'error', $result, "{$required} rule creation must be rejected" );
+		}
+	}
+
 	// -------------------------------------------------------------------
 	// PERSISTENCE CONTRACT (final-audit B-1/B-2)
 	//

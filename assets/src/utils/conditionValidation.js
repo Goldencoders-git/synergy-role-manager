@@ -96,6 +96,54 @@ export function validateConditionShape(condition) {
 			return null;
 		}
 
+		// v1.1.6 content-access condition types. The server re-validates
+		// every one of them; these mirrors only keep the form honest.
+		case 'role': {
+			const roles = Array.isArray(value.roles) ? value.roles : [];
+			if (roles.length === 0) {
+				return { key: 'rules.conditionErrors.rolesRequired' };
+			}
+			return null;
+		}
+
+		case 'user_identity': {
+			const ids = Array.isArray(value.user_ids) ? value.user_ids : [];
+			if (ids.length === 0 || !ids.every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
+				return { key: 'rules.conditionErrors.userIdsRequired' };
+			}
+			return null;
+		}
+
+		case 'login_state': {
+			if (!['authenticated', 'anonymous'].includes(String(value.state ?? ''))) {
+				return { key: 'rules.conditionErrors.loginStateInvalid' };
+			}
+			return null;
+		}
+
+		case 'content_type': {
+			const types = Array.isArray(value.post_types) ? value.post_types : [];
+			if (types.length === 0) {
+				return { key: 'rules.conditionErrors.postTypesRequired' };
+			}
+			return null;
+		}
+
+		case 'content_item': {
+			const ids = Array.isArray(value.post_ids) ? value.post_ids : [];
+			if (ids.length === 0 || !ids.every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
+				return { key: 'rules.conditionErrors.postIdsRequired' };
+			}
+			return null;
+		}
+
+		case 'taxonomy': {
+			if (String(value.taxonomy ?? '').trim() === '') {
+				return { key: 'rules.conditionErrors.taxonomyRequired' };
+			}
+			return null;
+		}
+
 		default:
 			return { key: 'rules.conditionErrors.typeInvalid' };
 	}

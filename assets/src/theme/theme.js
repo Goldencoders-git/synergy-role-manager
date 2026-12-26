@@ -8,6 +8,15 @@ import { createTheme } from '@mui/material/styles';
 // accent: a deep teal that reads as "trust / verified" rather than the
 // default MUI blue. A warm amber is reserved exclusively for attention
 // states (unknown attribution, pending changes) so it stays meaningful.
+// WordPress' admin menu is fixed with z-index 9990. MUI's stock modal layer
+// (1300) and its popovers therefore paint underneath the native menu when
+// the dialog is wider than the plugin content column. Keep the plugin's
+// modal/overlay layers just above the admin menu (but well below the
+// WordPress admin bar, which sits at 99999) instead of escalating every
+// component arbitrarily.
+const WP_ADMIN_MENU_Z_INDEX = 9990;
+const PLUGIN_OVERLAY_Z_INDEX = WP_ADMIN_MENU_Z_INDEX + 10;
+
 const tokens = {
 	graphite900: '#15191c', // app shell background
 	graphite800: '#1d2226', // surface / paper
@@ -32,6 +41,15 @@ export function createAppTheme(direction = 'rtl') {
 
 	return createTheme({
 		direction,
+		// Keep MUI's overlay layers above WordPress' fixed #adminmenuwrap
+		// (z-index 9990) while staying below #wpadminbar (z-index 99999).
+		// Snackbar/tooltip are offset from the same base so they remain above
+		// dialogs, preserving MUI's relative stacking contract.
+		zIndex: {
+			modal: PLUGIN_OVERLAY_Z_INDEX,
+			snackbar: PLUGIN_OVERLAY_Z_INDEX + 10,
+			tooltip: PLUGIN_OVERLAY_Z_INDEX + 20,
+		},
 		palette: {
 			mode: 'light',
 			primary: {

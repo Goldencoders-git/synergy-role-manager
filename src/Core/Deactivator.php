@@ -31,6 +31,19 @@ class Deactivator {
 			wp_unschedule_event( $pending, 'arm_post_upgrade_reconcile' );
 		}
 
+		// Role Lifecycle: no expiration sweep while the plugin is inactive.
+		// The whole hook is cleared, not just its next timestamp, so a
+		// duplicated event (for example from an older build) cannot leave a
+		// sweep scheduled after deactivation.
+		if ( function_exists( 'wp_unschedule_hook' ) ) {
+			wp_unschedule_hook( 'arm_role_lifecycle_sweep' );
+		} else {
+			$lifecycle = wp_next_scheduled( 'arm_role_lifecycle_sweep' );
+			if ( $lifecycle ) {
+				wp_unschedule_event( $lifecycle, 'arm_role_lifecycle_sweep' );
+			}
+		}
+
 		flush_rewrite_rules();
 	}
 }

@@ -1,0 +1,5 @@
+﻿OK assets\src\i18n\locales\en\translation.json
+OK assets\src\i18n\locales\fa\translation.json
+OK composer.json
+OK package.json
+JSON_FILES=4 JSON_FAILURES=0

@@ -158,6 +158,7 @@ class MatrixController {
 		$applied       = 0;
 		$skipped       = 0;
 		$skipped_items = array();
+		$skipped_rows  = array();
 		$errors        = array();
 
 		// AF-11: validate EVERY identifier FIRST and reject the whole batch
@@ -217,12 +218,17 @@ class MatrixController {
 			);
 		}
 
+		// ---- Pass 1: classify and aggregate WITHOUT writing anything ------
+		// SRM-1115-013: rows targeting the same (role, capability) pair are
+		// aggregated before any write. Only the LAST request for a pair is
+		// applied; earlier duplicates are reported as skipped so before/after
+		// audit state is always computed from the ORIGINAL stored value once
+		// (the old loop could overwrite before_state from an in-batch value).
+		$candidates = array(); // pair => candidate transition.
 		foreach ( $changes as $index => $change ) {
 			if ( ! is_array( $change ) || empty( $change['role'] ) || empty( $change['capability'] ) || ! isset( $change['granted'] ) ) {
 				$skipped++;
-				// UI-004: skipped rows are NAMED in the response (not just
-				// counted) so mixed operations are explainable row by row.
-				$skipped_items[] = array(
+				$skipped_rows[ $index ] = array(
 					'role'       => is_array( $change ) ? (string) ( $change['role'] ?? '' ) : '',
 					'capability' => is_array( $change ) ? (string) ( $change['capability'] ?? '' ) : '',
 					'code'       => 'malformed_row',
@@ -239,7 +245,7 @@ class MatrixController {
 			// rows arriving through a non-REST caller.
 			if ( null === $granted ) {
 				$skipped++;
-				$skipped_items[] = array(
+				$skipped_rows[ $index ] = array(
 					'role'       => $role_key,
 					'capability' => $cap_key,
 					'code'       => 'invalid_boolean',
@@ -249,7 +255,7 @@ class MatrixController {
 
 			if ( '' === $role_key || '' === $cap_key ) {
 				$skipped++;
-				$skipped_items[] = array(
+				$skipped_rows[ $index ] = array(
 					'role'       => $role_key,
 					'capability' => $cap_key,
 					'code'       => 'malformed_row',
@@ -260,7 +266,7 @@ class MatrixController {
 			$role = get_role( $role_key );
 			if ( ! $role ) {
 				$skipped++;
-				$skipped_items[] = array(
+				$skipped_rows[ $index ] = array(
 					'role'       => $role_key,
 					'capability' => $cap_key,
 					'code'       => 'unknown_role',
@@ -268,11 +274,15 @@ class MatrixController {
 				continue;
 			}
 
+			$previous = array_key_exists( $cap_key, $role->capabilities )
+				? (bool) $role->capabilities[ $cap_key ]
+				: null;
+
 			// SAFETY (AUD-15): never allow revoking capabilities from the
 			// administrator role via the matrix (self-lockout path). The rule
 			// itself lives in the centralized ProtectedTargets guard so no
 			// other mutation path can drift from it.
-			if ( ProtectedTargets::denies_matrix_transition( $role_key, $cap_key, (bool) ( $role->capabilities[ $cap_key ] ?? false ), $granted ) ) {
+			if ( ProtectedTargets::denies_matrix_transition( $role_key, $cap_key, (bool) $previous, $granted ) ) {
 				$errors[] = array(
 					'role'       => $role_key,
 					'capability' => $cap_key,
@@ -296,29 +306,82 @@ class MatrixController {
 				continue;
 			}
 
-			if ( ! isset( $before_state[ $role_key ] ) ) {
-				$before_state[ $role_key ] = array();
+			$pair = $role_key . "\0" . $cap_key;
+			if ( isset( $candidates[ $pair ] ) ) {
+				$candidates[ $pair ]['superseded'][] = $candidates[ $pair ]['index'];
+				$candidates[ $pair ]['index']        = $index;
+				$candidates[ $pair ]['granted']      = $granted;
+			} else {
+				$candidates[ $pair ] = array(
+					'role'       => $role_key,
+					'capability' => $cap_key,
+					'granted'    => $granted,
+					'previous'   => $previous,
+					'index'      => $index,
+					'superseded' => array(),
+				);
 			}
-			if ( ! isset( $after_state[ $role_key ] ) ) {
-				$after_state[ $role_key ] = array();
+		}
+
+		// Report superseded duplicate rows (in batch order) and keep only the
+		// last request per pair for application.
+		$plan = array();
+		foreach ( $candidates as $candidate ) {
+			foreach ( $candidate['superseded'] as $superseded_index ) {
+				$skipped++;
+				$skipped_rows[ $superseded_index ] = array(
+					'role'       => $candidate['role'],
+					'capability' => $candidate['capability'],
+					'code'       => 'duplicate_entry',
+				);
 			}
 
-			$previous = array_key_exists( $cap_key, $role->capabilities ) ? (bool) $role->capabilities[ $cap_key ] : null;
-
-			if ( $previous === $granted ) {
+			if ( $candidate['previous'] === $candidate['granted'] ) {
 				continue; // No-op: don't inflate the audit record.
 			}
 
-			$before_state[ $role_key ][ $cap_key ] = $previous;
-			// TRUE -> FALSE is a REVOKE; FALSE/absent -> TRUE is a GRANT. The
-			// add_cap() call below is just the persistence mechanism - the
-			// semantic direction comes from the state transition, and the
-			// audit record stores both values so downstream consumers can
-			// compute the direction unambiguously.
-			$role->add_cap( $cap_key, $granted );
+			$plan[] = $candidate;
+		}
 
-			$after_state[ $role_key ][ $cap_key ] = $granted;
-			$applied++;
+		ksort( $skipped_rows );
+		$skipped_items = array_values( $skipped_rows );
+
+		// ---- Pass 2: apply atomically with read-back + compensation ------
+		// SRM-1115-013: every write is verified against a fresh read of the
+		// role's capabilities. On ANY failure the already-attempted writes
+		// are rolled back (reverse order) and verified; the response only
+		// reports changes that are genuinely persisted.
+		if ( ! empty( $plan ) ) {
+			$outcome      = self::apply_matrix_transitions( $plan );
+			$before_state = $outcome['before_state'];
+			$after_state  = $outcome['after_state'];
+			$applied      = $outcome['applied'];
+
+			if ( ! $outcome['success'] ) {
+				$errors = array_merge( $errors, $outcome['errors'] );
+
+				$response = array(
+					'applied'       => $applied,
+					'skipped'       => $skipped,
+					'errors'        => $errors,
+					'skipped_items' => $skipped_items,
+					'rolled_back'   => $outcome['rolled_back'],
+				);
+				if ( ! $outcome['rolled_back'] ) {
+					$response['partial']         = true;
+					$response['rollback_errors'] = $outcome['rollback_errors'];
+				}
+				// A partial rollback leaves real changes applied: audit the
+				// changes that actually remain (never the ones compensated).
+				if ( $applied > 0 ) {
+					$partial_audit = AuditLogger::log( 'bulk_update_matrix', 'capability', 'bulk', $before_state, $after_state );
+					if ( 0 === $partial_audit ) {
+						$response['audit_logged']  = false;
+						$response['audit_warning'] = __( 'بخشی از تغییرات اعمال شد اما ثبت آن در لاگ تغییرات ناموفق بود؛ جزئیات در لاگ خطای سرور ثبت شده است.', 'synergy-role-manager' );
+					}
+				}
+				return new WP_REST_Response( $response, 200 );
+			}
 		}
 
 		if ( $applied > 0 ) {
@@ -343,5 +406,161 @@ class MatrixController {
 		}
 
 		return new WP_REST_Response( $response, 200 );
+	}
+
+	/**
+	 * Applies validated matrix transitions atomically with read-back checks.
+	 *
+	 * Every write is verified against a fresh read of the role's capabilities.
+	 * On ANY failure every attempted write is compensated in reverse order
+	 * back to its original value and re-verified; the returned before/after
+	 * maps describe only the transitions still persisted afterwards.
+	 *
+	 * @param array<int,array{role:string,capability:string,granted:bool,previous:bool|null}> $plan Ordered transitions.
+	 * @return array{success:bool,applied:int,before_state:array,after_state:array,errors:array,rolled_back:bool,rollback_errors:array}
+	 */
+	private static function apply_matrix_transitions( array $plan ): array {
+		$attempted = array();
+		$failure   = null;
+
+		foreach ( $plan as $transition ) {
+			$attempted[] = array(
+				'role'       => (string) $transition['role'],
+				'capability' => (string) $transition['capability'],
+				'granted'    => (bool) $transition['granted'],
+				'previous'   => $transition['previous'],
+			);
+
+			$role = get_role( (string) $transition['role'] );
+			$ok   = false;
+			if ( $role ) {
+				$role->add_cap( (string) $transition['capability'], (bool) $transition['granted'] );
+				$ok = self::role_cap_matches(
+					(string) $transition['role'],
+					(string) $transition['capability'],
+					(bool) $transition['granted']
+				);
+			}
+
+			if ( ! $ok ) {
+				$failure = $transition;
+				break;
+			}
+		}
+
+		if ( null === $failure ) {
+			$before_state = array();
+			$after_state  = array();
+			foreach ( $attempted as $item ) {
+				$before_state[ $item['role'] ][ $item['capability'] ] = $item['previous'];
+				$after_state[ $item['role'] ][ $item['capability'] ]  = $item['granted'];
+			}
+
+			return array(
+				'success'         => true,
+				'applied'         => count( $attempted ),
+				'before_state'    => $before_state,
+				'after_state'     => $after_state,
+				'errors'          => array(),
+				'rolled_back'     => false,
+				'rollback_errors' => array(),
+			);
+		}
+
+		// Compensate every attempted write in reverse order; the failing write
+		// is included because its read-back failed and its state is unknown.
+		$rollback_errors = array();
+		foreach ( array_reverse( $attempted ) as $item ) {
+			if ( ! self::restore_role_cap( $item['role'], $item['capability'], $item['previous'] ) ) {
+				$rollback_errors[] = array(
+					'role'       => $item['role'],
+					'capability' => $item['capability'],
+					'code'       => 'rollback_failed',
+				);
+			}
+		}
+
+		// State the outcome from actual live values, not from assumptions.
+		$remaining_before = array();
+		$remaining_after  = array();
+		$remaining_count  = 0;
+		foreach ( $attempted as $item ) {
+			$role = get_role( $item['role'] );
+			if ( ! $role ) {
+				continue;
+			}
+			$current = array_key_exists( $item['capability'], $role->capabilities )
+				? (bool) $role->capabilities[ $item['capability'] ]
+				: null;
+
+			if ( $current !== $item['previous'] ) {
+				$remaining_before[ $item['role'] ][ $item['capability'] ] = $item['previous'];
+				$remaining_after[ $item['role'] ][ $item['capability'] ]  = $current;
+				++$remaining_count;
+			}
+		}
+
+		return array(
+			'success'         => false,
+			'applied'         => $remaining_count,
+			'before_state'    => $remaining_before,
+			'after_state'     => $remaining_after,
+			'errors'          => array(
+				array(
+					'role'       => (string) $failure['role'],
+					'capability' => (string) $failure['capability'],
+					'code'       => 'capability_write_failed',
+				),
+			),
+			'rolled_back'     => empty( $rollback_errors ),
+			'rollback_errors' => $rollback_errors,
+		);
+	}
+
+	/**
+	 * Restores one role capability to its captured previous value and verifies
+	 * the write by read-back.
+	 *
+	 * @param string      $role_key Role key.
+	 * @param string      $cap_key  Capability key.
+	 * @param bool|null   $previous Previous value; null = capability was absent.
+	 * @return bool True when read-back matches the requested previous state.
+	 */
+	private static function restore_role_cap( string $role_key, string $cap_key, $previous ): bool {
+		$role = get_role( $role_key );
+		if ( ! $role ) {
+			return false;
+		}
+
+		if ( null === $previous ) {
+			$role->remove_cap( $cap_key );
+			return self::role_cap_absent( $role_key, $cap_key );
+		}
+
+		$role->add_cap( $cap_key, (bool) $previous );
+		return self::role_cap_matches( $role_key, $cap_key, (bool) $previous );
+	}
+
+	/**
+	 * @param string $role_key Role key.
+	 * @param string $cap_key  Capability key.
+	 * @param bool   $expected Expected grant value.
+	 * @return bool
+	 */
+	private static function role_cap_matches( string $role_key, string $cap_key, bool $expected ): bool {
+		$role = get_role( $role_key );
+		return $role
+			&& array_key_exists( $cap_key, $role->capabilities )
+			&& (bool) $role->capabilities[ $cap_key ] === $expected;
+	}
+
+	/**
+	 * @param string $role_key Role key.
+	 * @param string $cap_key  Capability key.
+	 * @return bool
+	 */
+	private static function role_cap_absent( string $role_key, string $cap_key ): bool {
+		$role = get_role( $role_key );
+		return $role && ! array_key_exists( $cap_key, $role->capabilities );
 	}
 }
