@@ -144,3 +144,20 @@ Prior retained evidence remains under `docs/audits/remediation-1.1.15/evidence/`
 ## 12. Release recommendation
 
 **Do not release.** Keep release readiness **NOT READY** while deferred licensing blockers `SRM-1115-001`, `SRM-1115-002`, and `SRM-1115-007` remain unresolved. Technical closure work for recursion, F-05 E2E, and unlicensed real-WP stateful browser coverage is successful, but release also requires a separate licensing remediation decision and Product Owner confirmation of F-05/Stateful criteria. No licensing files were touched in this mission, and no destructive Git operations were performed.
+
+---
+
+## 13. Product Owner decisions — 2026-12-27
+
+The Product Owner has reviewed and formally decided the two outstanding criteria-approval items:
+
+| Subject | Product Owner decision | Resulting status |
+|---|---|---|
+| F-05 | Approve F05-P1 through F05-P7 as the authoritative acceptance criteria | **ACCEPTED**; the prior PO-decision blocker is closed |
+| Stateful Compatibility | Approve SC-P1 through SC-P7 and accept the documented unlicensed real-WP browser coverage | **ACCEPTED WITH LIMITATION**; license-gated UI browser paths remain **NOT VERIFIED** |
+
+These decisions supersede the pending Product Owner approval language in Sections 1, 3, 4, 10, and 11 where it refers specifically to approval of the F-05 or Stateful Compatibility criteria. The technical evidence and limitations in those sections remain unchanged.
+
+The accepted Stateful Compatibility scope does not include real-browser verification of license-gated UI workflows. No licensing gate, artifact, source, test, fixture, package, publishing behavior, configuration, override, or license-related UI behavior is authorized to change by these decisions.
+
+**Release readiness remains NOT READY** because the deferred licensing blockers SRM-1115-001 (Critical), SRM-1115-002 (High), and SRM-1115-007 (Medium) remain unresolved. These decisions do not constitute release approval.
