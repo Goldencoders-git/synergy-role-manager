@@ -83,3 +83,13 @@ The following consolidated criteria are **PROPOSED — derived from the recovere
 - **Technical implementation:** No implementation defect was found; `UserGuidePage.js` already implements the 11-section guide. Implementation status: **FIXED AND VERIFIED** (retained prior remediation + current real-WP verification).
 - **E2E verification:** Stale spec repaired and real-WordPress browser verification passed in both `fa_IR` RTL and `en_US` LTR, with logs and screenshots. Verification completeness for the reconstructed criteria: **FIXED AND VERIFIED**.
 - **Requirement authority / final acceptance:** **BLOCKED — PRODUCT OWNER DECISION REQUIRED**. The Product Owner must confirm that the proposed criteria in section 2.2 are the intended F-05 acceptance criteria (or supply the canonical definition). If approved as written, there are no known open technical or browser-verification gaps for F-05; if different criteria exist, additional verification may be required.
+
+---
+
+## 7. Product Owner decision — 2026-12-27
+
+**Decision: APPROVED.** The Product Owner formally approves the reconstructed F05-P1 through F05-P7 criteria in Section 2.2 as the authoritative acceptance criteria for F-05 in Synergy Role Manager v1.1.15.
+
+The absence of an earlier canonical F-05 specification is recorded as historical context; it is no longer an open Product Owner approval blocker. The implementation and real-WordPress browser verification remain **FIXED AND VERIFIED** against the approved criteria, based on the evidence documented above.
+
+This approval does not alter the separate licensing freeze or the overall release-readiness decision.
