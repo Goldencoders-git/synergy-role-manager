@@ -103,3 +103,16 @@ Current component run: **193/193 passed across 25 specs**, 0 failed, 0 retries, 
 | License-gated UI stateful browser workflows | **NOT VERIFIED** (licensing freeze; component + retained server evidence only) |
 | Overall Stateful Compatibility closure/acceptance | **BLOCKED — PRODUCT OWNER DECISION REQUIRED** |
 | Production source regression | **FIXED AND VERIFIED** (no source defect found; component suite `193/193`; real-WP stateful `7/7` twice) |
+
+---
+
+## 7. Product Owner decision — 2026-12-27
+
+**Decision: APPROVED WITH EXPLICIT VERIFICATION LIMITATION.**
+
+1. The Product Owner formally approves SC-P1 through SC-P7 in Section 2 as the authoritative Stateful Compatibility acceptance criteria for Synergy Role Manager v1.1.15. The absence of an earlier canonical definition is historical context, not an outstanding approval blocker.
+2. The current evidence is accepted for the unlicensed real-WordPress browser scope documented in Section 3, including the two consecutive 7/7 stateful E2E runs and the related regression evidence.
+3. License-gated UI browser paths remain **NOT VERIFIED**. The accepted evidence does not convert those paths to verified status and does not authorize bypassing, changing, or restoring licensing gates or artifacts.
+4. This approval closes the Product Owner criteria decision, but it does not claim complete browser verification of license-gated paths and does not change overall release readiness.
+
+The Stateful Compatibility disposition is therefore **ACCEPTED WITH LIMITATION**: approved criteria and verified unlicensed browser scope; license-gated browser paths remain explicitly unverified.
