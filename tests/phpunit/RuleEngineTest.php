@@ -198,6 +198,35 @@ class RuleEngineTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Regression: is_super_admin() calls WP_User::has_cap(), which calls
+	 * map_meta_cap(), which re-enters filter_map_meta_cap(). Calling it from
+	 * inside the filter overflowed the PHP stack on real WordPress login
+	 * requests (SRM-1115-008 administrator exemption).
+	 */
+	public function testAdministratorExemptionDoesNotRecurseThroughMapMetaCap(): void {
+		$this->seedRules( [ $this->rule( [ 'role_key' => null, 'capability_key' => 'edit_posts' ] ) ] );
+		test_set_user( 1, [ 'administrator' ] );
+		test_set_user( 3, [ 'custom_super' ] );
+		$GLOBALS['arm_test_users'][3]['allcaps'] = [ 'delete_users' => true ];
+
+		$this->assertSame(
+			[ 'edit_posts' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 1, [] ),
+			'administrator role remains exempt'
+		);
+		$this->assertSame(
+			[ 'edit_posts' ],
+			RuleEngine::filter_map_meta_cap( [ 'edit_posts' ], 'edit_posts', 3, [] ),
+			'single-site super admin (raw delete_users) remains exempt'
+		);
+		$this->assertSame(
+			0,
+			(int) $GLOBALS['arm_test_is_super_admin_calls'],
+			'map_meta_cap filter must never invoke is_super_admin() recursively'
+		);
+	}
+
 	public function testRoleScopedRuleAppliesToUsersWithThatRole(): void {
 		$this->seedRules( [ $this->rule( [ 'role_key' => 'editor' ] ) ] );
 		test_set_user( 1, [ 'editor' ] );

@@ -527,7 +527,13 @@ class ARMTestWPDB {
     }
 
     public function update( $table, $data, $where, $format = array(), $where_format = array() ) {
-        $GLOBALS['arm_test_updates'][] = array( 'table' => $table, 'data' => $data, 'where' => $where );
+        $GLOBALS['arm_test_updates'][] = array(
+            'table'        => $table,
+            'data'         => $data,
+            'where'        => $where,
+            'format'       => $format,
+            'where_format' => $where_format,
+        );
 
         // WP-6B (DATA-006): one-shot failure injection SCOPED to the tracked
         // attribution table. The generic arm_test_wpdb_update_result flag is

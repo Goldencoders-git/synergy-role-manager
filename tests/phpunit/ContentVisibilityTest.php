@@ -730,6 +730,48 @@ class ContentVisibilityTest extends TestCase {
 		}
 	}
 
+	public function test_oembed_url_resolution_bypasses_listing_filter_guard(): void {
+		$this->rule( array( 'id' => 1, 'target_value' => '42' ) );
+		$GLOBALS['arm_test_url_post_map']['https://example.test/members/'] = 42;
+
+		$observed = array();
+		$GLOBALS['arm_test_url_to_postid_probe'] = static function () use ( &$observed ): void {
+			$clauses          = ContentAccessService::filter_listing_clauses(
+				array( 'where' => 'WHERE 1=1' ),
+				new ArmTestListingQuery()
+			);
+			$observed['where'] = $clauses['where'];
+		};
+
+		try {
+			$result = ContentAccessService::filter_rest_dispatch(
+				null,
+				null,
+				new ArmTestVisibilityRequest( '/oembed/1.0/embed', 'GET', array( 'url' => 'https://example.test/members/' ) )
+			);
+		} finally {
+			unset( $GLOBALS['arm_test_url_to_postid_probe'] );
+		}
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 403, $result->get_error_status() );
+		$this->assertSame(
+			'WHERE 1=1',
+			$observed['where'] ?? null,
+			'url_to_postid() must resolve the restricted post even while the listing filter is active'
+		);
+
+		$after = ContentAccessService::filter_listing_clauses(
+			array( 'where' => 'WHERE 1=1' ),
+			new ArmTestListingQuery()
+		);
+		$this->assertStringContainsString(
+			'wp_posts.ID NOT IN (42)',
+			$after['where'],
+			'the listing guard is restored after internal URL resolution'
+		);
+	}
+
 	public function test_rest_search_checks_requested_subtypes(): void {
 		$this->rule(
 			array(
@@ -871,6 +913,75 @@ class ContentVisibilityTest extends TestCase {
 		$this->assertStringContainsString( 'INNER JOIN wp_term_taxonomy tt', $where );
 		$this->assertStringContainsString( "tt.taxonomy = 'category'", $where );
 		$this->assertStringContainsString( 'tt.term_id = 5', $where );
+	}
+
+	public function test_taxonomy_rule_with_content_type_condition_filters_listings(): void {
+		$taxonomy              = new \stdClass();
+		$taxonomy->object_type = array( 'post' );
+		$GLOBALS['arm_test_taxonomies']['category'] = $taxonomy;
+
+		$this->rule(
+			array(
+				'id'              => 1,
+				'target_type'     => 'taxonomy',
+				'target_value'    => 'category:5',
+				'conditions_json' => wp_json_encode(
+					array(
+						array(
+							'type'  => 'content_type',
+							'value' => array( 'post_types' => array( 'post' ) ),
+						),
+					)
+				),
+			)
+		);
+
+		$clauses = ContentAccessService::filter_listing_clauses(
+			array( 'where' => 'WHERE 1=1' ),
+			new ArmTestListingQuery()
+		);
+		$where = $clauses['where'];
+
+		$this->assertStringContainsString(
+			'wp_posts.ID NOT IN (SELECT tr.object_id FROM wp_term_relationships tr INNER JOIN wp_term_taxonomy tt',
+			$where,
+			'the synthetic taxonomy target must carry the attached post types for content_type conditions'
+		);
+		$this->assertStringContainsString( "tt.taxonomy = 'category'", $where );
+		$this->assertStringContainsString( 'tt.term_id = 5', $where );
+	}
+
+	public function test_taxonomy_rule_content_type_condition_mismatch_does_not_filter(): void {
+		$taxonomy              = new \stdClass();
+		$taxonomy->object_type = array( 'post' );
+		$GLOBALS['arm_test_taxonomies']['category'] = $taxonomy;
+
+		$this->rule(
+			array(
+				'id'              => 1,
+				'target_type'     => 'taxonomy',
+				'target_value'    => 'category:5',
+				'conditions_json' => wp_json_encode(
+					array(
+						array(
+							'type'  => 'content_type',
+							'value' => array( 'post_types' => array( 'page' ) ),
+						),
+					)
+				),
+			)
+		);
+
+		$clauses = ContentAccessService::filter_listing_clauses(
+			array( 'where' => 'WHERE 1=1' ),
+			new ArmTestListingQuery()
+		);
+
+		$this->assertSame(
+			'WHERE 1=1',
+			$clauses['where'],
+			'a rule whose content_type condition does not match the taxonomy target stays inert'
+		);
 	}
 
 	public function test_whole_media_rule_filters_listings_by_post_type(): void {

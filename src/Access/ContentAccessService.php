@@ -715,6 +715,32 @@ class ContentAccessService {
 	// -----------------------------------------------------------------
 
 	/**
+	 * Resolves a public URL to a post ID without letting the listing filter
+	 * hide the very post being looked up.
+	 *
+	 * WordPress' url_to_postid() builds a secondary singular WP_Query; when a
+	 * content rule hides that post, filter_listing_clauses() would remove it
+	 * from that lookup and the oEmbed dispatcher would miss the restriction
+	 * (surfacing a 404 instead of the rule's configured answer).
+	 *
+	 * @param string $url URL to resolve.
+	 * @return int Post ID, or 0 when unresolved.
+	 */
+	private static function resolve_url_post_id( string $url ): int {
+		if ( '' === $url || ! function_exists( 'url_to_postid' ) ) {
+			return 0;
+		}
+
+		$previous                 = self::$loading_candidates;
+		self::$loading_candidates = true;
+		try {
+			return (int) url_to_postid( $url );
+		} finally {
+			self::$loading_candidates = $previous;
+		}
+	}
+
+	/**
 	 * rest_pre_dispatch: refuses a restricted object or collection.
 	 *
 	 * @param mixed           $result  Pre-dispatch result.
@@ -771,7 +797,7 @@ class ContentAccessService {
 		if ( preg_match( '#^/oembed/1\.0/(?:embed|proxy)/?$#i', $route ) ) {
 			$url = (string) self::request_param( $request, 'url', '' );
 			if ( '' !== $url && function_exists( 'url_to_postid' ) ) {
-				$post_id = (int) url_to_postid( $url );
+				$post_id = self::resolve_url_post_id( $url );
 				if ( $post_id > 0 ) {
 					$target = self::target_for_post( $post_id );
 					if ( 'unknown' !== (string) ( $target['kind'] ?? '' ) ) {
@@ -1485,6 +1511,16 @@ class ContentAccessService {
 					'slug'     => '',
 				),
 			);
+			// SRM-1115-006: a taxonomy archive covers the post types the
+			// taxonomy is attached to, so content-type conditions evaluate on
+			// the same shape as the live request target.
+			$types = self::post_types_for_taxonomy( $taxonomy );
+			if ( array() !== $types ) {
+				$target['post_types'] = $types;
+				if ( 1 === count( $types ) ) {
+					$target['post_type'] = $types[0];
+				}
+			}
 
 			if ( null !== self::restriction( $target, $user_id ) ) {
 				$specs[ $taxonomy . ':' . $term_id ] = array(

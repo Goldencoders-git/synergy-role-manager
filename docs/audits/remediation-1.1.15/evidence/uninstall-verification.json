@@ -1,0 +1,517 @@
+{
+    "database": "srm_uninstall_1115",
+    "entrypoint": "D:\\wamp64\\www\\wordpressProjects\\wp-content\\plugins\\synergy-role-manager\\uninstall.php",
+    "before": {
+        "tables": {
+            "wp_arm_core_baseline": true,
+            "wp_arm_snapshots": true,
+            "wp_arm_source_attribution": true,
+            "wp_arm_backtrace_log": true,
+            "wp_arm_audit_log": true,
+            "wp_arm_rules": true,
+            "wp_arm_role_lifecycles": true,
+            "wp_arm_role_lifecycle_events": true
+        },
+        "options": {
+            "arm_db_version": {
+                "present": true,
+                "value": "seed-uninstall-marker-1"
+            },
+            "arm_settings": {
+                "present": true,
+                "value": {
+                    "seed": "uninstall-marker"
+                }
+            },
+            "arm_baseline_captured": {
+                "present": true,
+                "value": "1"
+            },
+            "arm_schema_error": {
+                "present": true,
+                "value": "seed-schema-error"
+            },
+            "arm_lifecycle_expiration_behavior": {
+                "present": true,
+                "value": "remove_role"
+            },
+            "arm_lifecycle_expiring_days": {
+                "present": true,
+                "value": 7
+            },
+            "arm_owned_roles": {
+                "present": true,
+                "value": {
+                    "seed_owned": {
+                        "role_key": "srm_seed_owned",
+                        "origin": "plugin"
+                    }
+                }
+            },
+            "srm_unrelated_marker": {
+                "present": true,
+                "value": {
+                    "keep": true,
+                    "n": 42,
+                    "role_added": true
+                }
+            },
+            "wp_user_roles": {
+                "present": true,
+                "value": {
+                    "administrator": {
+                        "name": "Administrator",
+                        "capabilities": {
+                            "switch_themes": true,
+                            "edit_themes": true,
+                            "activate_plugins": true,
+                            "edit_plugins": true,
+                            "edit_users": true,
+                            "edit_files": true,
+                            "manage_options": true,
+                            "moderate_comments": true,
+                            "manage_categories": true,
+                            "manage_links": true,
+                            "upload_files": true,
+                            "import": true,
+                            "unfiltered_html": true,
+                            "edit_posts": true,
+                            "edit_others_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "edit_pages": true,
+                            "read": true,
+                            "level_10": true,
+                            "level_9": true,
+                            "level_8": true,
+                            "level_7": true,
+                            "level_6": true,
+                            "level_5": true,
+                            "level_4": true,
+                            "level_3": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "edit_others_pages": true,
+                            "edit_published_pages": true,
+                            "publish_pages": true,
+                            "delete_pages": true,
+                            "delete_others_pages": true,
+                            "delete_published_pages": true,
+                            "delete_posts": true,
+                            "delete_others_posts": true,
+                            "delete_published_posts": true,
+                            "delete_private_posts": true,
+                            "edit_private_posts": true,
+                            "read_private_posts": true,
+                            "delete_private_pages": true,
+                            "edit_private_pages": true,
+                            "read_private_pages": true,
+                            "delete_users": true,
+                            "create_users": true,
+                            "unfiltered_upload": true,
+                            "edit_dashboard": true,
+                            "update_plugins": true,
+                            "delete_plugins": true,
+                            "install_plugins": true,
+                            "update_themes": true,
+                            "install_themes": true,
+                            "update_core": true,
+                            "list_users": true,
+                            "remove_users": true,
+                            "promote_users": true,
+                            "edit_theme_options": true,
+                            "delete_themes": true,
+                            "export": true
+                        }
+                    },
+                    "editor": {
+                        "name": "Editor",
+                        "capabilities": {
+                            "moderate_comments": true,
+                            "manage_categories": true,
+                            "manage_links": true,
+                            "upload_files": true,
+                            "unfiltered_html": true,
+                            "edit_posts": true,
+                            "edit_others_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "edit_pages": true,
+                            "read": true,
+                            "level_7": true,
+                            "level_6": true,
+                            "level_5": true,
+                            "level_4": true,
+                            "level_3": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "edit_others_pages": true,
+                            "edit_published_pages": true,
+                            "publish_pages": true,
+                            "delete_pages": true,
+                            "delete_others_pages": true,
+                            "delete_published_pages": true,
+                            "delete_posts": true,
+                            "delete_others_posts": true,
+                            "delete_published_posts": true,
+                            "delete_private_posts": true,
+                            "edit_private_posts": true,
+                            "read_private_posts": true,
+                            "delete_private_pages": true,
+                            "edit_private_pages": true,
+                            "read_private_pages": true
+                        }
+                    },
+                    "author": {
+                        "name": "Author",
+                        "capabilities": {
+                            "upload_files": true,
+                            "edit_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "read": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "delete_posts": true,
+                            "delete_published_posts": true
+                        }
+                    },
+                    "contributor": {
+                        "name": "Contributor",
+                        "capabilities": {
+                            "edit_posts": true,
+                            "read": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "delete_posts": true
+                        }
+                    },
+                    "subscriber": {
+                        "name": "Subscriber",
+                        "capabilities": {
+                            "read": true,
+                            "level_0": true
+                        }
+                    },
+                    "srm_mgr_role": {
+                        "name": "SRM Manager",
+                        "capabilities": {
+                            "read": true,
+                            "manage_options": true
+                        }
+                    },
+                    "srm_uninstall_marker_role": {
+                        "name": "Uninstall Marker Role",
+                        "capabilities": {
+                            "read": true,
+                            "edit_posts": true
+                        }
+                    }
+                }
+            },
+            "siteurl": {
+                "present": true,
+                "value": "http://127.0.0.1:18099"
+            }
+        },
+        "core_tables": {
+            "users": true,
+            "usermeta": true,
+            "posts": true,
+            "options": true,
+            "term_taxonomy": true
+        },
+        "all_tables": [
+            "wp_arm_audit_log",
+            "wp_arm_backtrace_log",
+            "wp_arm_core_baseline",
+            "wp_arm_role_lifecycle_events",
+            "wp_arm_role_lifecycles",
+            "wp_arm_rules",
+            "wp_arm_snapshots",
+            "wp_arm_source_attribution",
+            "wp_commentmeta",
+            "wp_comments",
+            "wp_links",
+            "wp_options",
+            "wp_postmeta",
+            "wp_posts",
+            "wp_term_relationships",
+            "wp_term_taxonomy",
+            "wp_termmeta",
+            "wp_terms",
+            "wp_usermeta",
+            "wp_users"
+        ]
+    },
+    "after": {
+        "tables": {
+            "wp_arm_core_baseline": false,
+            "wp_arm_snapshots": false,
+            "wp_arm_source_attribution": false,
+            "wp_arm_backtrace_log": false,
+            "wp_arm_audit_log": false,
+            "wp_arm_rules": false,
+            "wp_arm_role_lifecycles": false,
+            "wp_arm_role_lifecycle_events": false
+        },
+        "options": {
+            "arm_db_version": {
+                "present": false,
+                "value": false
+            },
+            "arm_settings": {
+                "present": false,
+                "value": false
+            },
+            "arm_baseline_captured": {
+                "present": false,
+                "value": false
+            },
+            "arm_schema_error": {
+                "present": false,
+                "value": false
+            },
+            "arm_lifecycle_expiration_behavior": {
+                "present": false,
+                "value": false
+            },
+            "arm_lifecycle_expiring_days": {
+                "present": false,
+                "value": false
+            },
+            "arm_owned_roles": {
+                "present": true,
+                "value": {
+                    "seed_owned": {
+                        "role_key": "srm_seed_owned",
+                        "origin": "plugin"
+                    }
+                }
+            },
+            "srm_unrelated_marker": {
+                "present": true,
+                "value": {
+                    "keep": true,
+                    "n": 42,
+                    "role_added": true
+                }
+            },
+            "wp_user_roles": {
+                "present": true,
+                "value": {
+                    "administrator": {
+                        "name": "Administrator",
+                        "capabilities": {
+                            "switch_themes": true,
+                            "edit_themes": true,
+                            "activate_plugins": true,
+                            "edit_plugins": true,
+                            "edit_users": true,
+                            "edit_files": true,
+                            "manage_options": true,
+                            "moderate_comments": true,
+                            "manage_categories": true,
+                            "manage_links": true,
+                            "upload_files": true,
+                            "import": true,
+                            "unfiltered_html": true,
+                            "edit_posts": true,
+                            "edit_others_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "edit_pages": true,
+                            "read": true,
+                            "level_10": true,
+                            "level_9": true,
+                            "level_8": true,
+                            "level_7": true,
+                            "level_6": true,
+                            "level_5": true,
+                            "level_4": true,
+                            "level_3": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "edit_others_pages": true,
+                            "edit_published_pages": true,
+                            "publish_pages": true,
+                            "delete_pages": true,
+                            "delete_others_pages": true,
+                            "delete_published_pages": true,
+                            "delete_posts": true,
+                            "delete_others_posts": true,
+                            "delete_published_posts": true,
+                            "delete_private_posts": true,
+                            "edit_private_posts": true,
+                            "read_private_posts": true,
+                            "delete_private_pages": true,
+                            "edit_private_pages": true,
+                            "read_private_pages": true,
+                            "delete_users": true,
+                            "create_users": true,
+                            "unfiltered_upload": true,
+                            "edit_dashboard": true,
+                            "update_plugins": true,
+                            "delete_plugins": true,
+                            "install_plugins": true,
+                            "update_themes": true,
+                            "install_themes": true,
+                            "update_core": true,
+                            "list_users": true,
+                            "remove_users": true,
+                            "promote_users": true,
+                            "edit_theme_options": true,
+                            "delete_themes": true,
+                            "export": true
+                        }
+                    },
+                    "editor": {
+                        "name": "Editor",
+                        "capabilities": {
+                            "moderate_comments": true,
+                            "manage_categories": true,
+                            "manage_links": true,
+                            "upload_files": true,
+                            "unfiltered_html": true,
+                            "edit_posts": true,
+                            "edit_others_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "edit_pages": true,
+                            "read": true,
+                            "level_7": true,
+                            "level_6": true,
+                            "level_5": true,
+                            "level_4": true,
+                            "level_3": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "edit_others_pages": true,
+                            "edit_published_pages": true,
+                            "publish_pages": true,
+                            "delete_pages": true,
+                            "delete_others_pages": true,
+                            "delete_published_pages": true,
+                            "delete_posts": true,
+                            "delete_others_posts": true,
+                            "delete_published_posts": true,
+                            "delete_private_posts": true,
+                            "edit_private_posts": true,
+                            "read_private_posts": true,
+                            "delete_private_pages": true,
+                            "edit_private_pages": true,
+                            "read_private_pages": true
+                        }
+                    },
+                    "author": {
+                        "name": "Author",
+                        "capabilities": {
+                            "upload_files": true,
+                            "edit_posts": true,
+                            "edit_published_posts": true,
+                            "publish_posts": true,
+                            "read": true,
+                            "level_2": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "delete_posts": true,
+                            "delete_published_posts": true
+                        }
+                    },
+                    "contributor": {
+                        "name": "Contributor",
+                        "capabilities": {
+                            "edit_posts": true,
+                            "read": true,
+                            "level_1": true,
+                            "level_0": true,
+                            "delete_posts": true
+                        }
+                    },
+                    "subscriber": {
+                        "name": "Subscriber",
+                        "capabilities": {
+                            "read": true,
+                            "level_0": true
+                        }
+                    },
+                    "srm_mgr_role": {
+                        "name": "SRM Manager",
+                        "capabilities": {
+                            "read": true,
+                            "manage_options": true
+                        }
+                    },
+                    "srm_uninstall_marker_role": {
+                        "name": "Uninstall Marker Role",
+                        "capabilities": {
+                            "read": true,
+                            "edit_posts": true
+                        }
+                    }
+                }
+            },
+            "siteurl": {
+                "present": true,
+                "value": "http://127.0.0.1:18099"
+            }
+        },
+        "core_tables": {
+            "users": true,
+            "usermeta": true,
+            "posts": true,
+            "options": true,
+            "term_taxonomy": true
+        },
+        "all_tables": [
+            "wp_commentmeta",
+            "wp_comments",
+            "wp_links",
+            "wp_options",
+            "wp_postmeta",
+            "wp_posts",
+            "wp_term_relationships",
+            "wp_term_taxonomy",
+            "wp_termmeta",
+            "wp_terms",
+            "wp_usermeta",
+            "wp_users"
+        ]
+    },
+    "checks": {
+        "table_dropped_core_baseline": true,
+        "table_dropped_snapshots": true,
+        "table_dropped_source_attribution": true,
+        "table_dropped_backtrace_log": true,
+        "table_dropped_audit_log": true,
+        "table_dropped_rules": true,
+        "table_dropped_role_lifecycles": true,
+        "table_dropped_role_lifecycle_events": true,
+        "option_removed_arm_db_version": true,
+        "option_removed_arm_settings": true,
+        "option_removed_arm_baseline_captured": true,
+        "option_removed_arm_schema_error": true,
+        "option_removed_arm_lifecycle_expiration_behavior": true,
+        "option_removed_arm_lifecycle_expiring_days": true,
+        "preserved_unchanged_arm_owned_roles": true,
+        "preserved_unchanged_srm_unrelated_marker": true,
+        "preserved_unchanged_wp_user_roles": true,
+        "preserved_unchanged_siteurl": true,
+        "core_table_preserved_users": true,
+        "core_table_preserved_usermeta": true,
+        "core_table_preserved_posts": true,
+        "core_table_preserved_options": true,
+        "core_table_preserved_term_taxonomy": true,
+        "owned_roles_content_preserved": true,
+        "unrelated_role_preserved": true
+    },
+    "total_checks": 25,
+    "passed_checks": 25,
+    "failed_checks": [],
+    "verdict": "PASS"
+}

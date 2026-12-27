@@ -149,10 +149,30 @@ class RuleEngine {
 		if ( $user_id <= 0 ) {
 			return false;
 		}
-		if ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) {
+
+		$user = get_userdata( $user_id );
+		if ( ! $user ) {
+			return false;
+		}
+
+		if ( in_array( 'administrator', (array) ( $user->roles ?? array() ), true ) ) {
 			return true;
 		}
-		return self::user_has_role( $user_id, 'administrator' );
+
+		if ( function_exists( 'is_multisite' ) && is_multisite() ) {
+			$super_admins = function_exists( 'get_super_admins' ) ? get_super_admins() : array();
+			return is_array( $super_admins )
+				&& in_array( (string) ( $user->user_login ?? '' ), $super_admins, true );
+		}
+
+		// Single-site super admins are users holding delete_users. Inspect
+		// the resolved capability map directly: is_super_admin() calls
+		// WP_User::has_cap(), which calls map_meta_cap(), which re-enters
+		// filter_map_meta_cap() and recurses until the stack overflows
+		// (e.g. during wp-login.php authentication).
+		return isset( $user->allcaps )
+			&& is_array( $user->allcaps )
+			&& ! empty( $user->allcaps['delete_users'] );
 	}
 
 	/**

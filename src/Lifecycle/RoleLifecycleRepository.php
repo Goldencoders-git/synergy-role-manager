@@ -136,20 +136,44 @@ class RoleLifecycleRepository {
 
 		$data['updated_at'] = gmdate( 'Y-m-d H:i:s' );
 
-		$where = array( 'id' => $id );
+		$where        = array( 'id' => $id );
+		$where_format = array( '%d' );
 		foreach ( $conditions as $column => $value ) {
 			$where[ (string) $column ] = $value;
+			$where_format[]            = self::value_format( $value );
+		}
+
+		$format = array();
+		foreach ( $data as $value ) {
+			$format[] = self::value_format( $value );
 		}
 
 		$result = $wpdb->update(
 			self::table(),
 			$data,
 			$where,
-			null,
-			array( '%d' )
+			$format,
+			$where_format
 		);
 
 		return false === $result ? false : (int) $result;
+	}
+
+	/**
+	 * Placeholder for one update value. The format list passed to wpdb is
+	 * positional, so every data/where column needs its own aligned entry.
+	 *
+	 * @param mixed $value Value.
+	 * @return string
+	 */
+	private static function value_format( $value ): string {
+		if ( is_int( $value ) || is_bool( $value ) ) {
+			return '%d';
+		}
+		if ( is_float( $value ) ) {
+			return '%f';
+		}
+		return '%s';
 	}
 
 	/**

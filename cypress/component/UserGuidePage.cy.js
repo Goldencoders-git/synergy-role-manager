@@ -74,7 +74,13 @@ const SCREENSHOTS = [
 ];
 
 describe('<UserGuidePage /> - structure', () => {
+	let restoreGuideResources = null;
+
 	afterEach(() => {
+		if (restoreGuideResources) {
+			restoreGuideResources();
+			restoreGuideResources = null;
+		}
 		// i18n is a module singleton shared across the whole component run.
 		i18n.changeLanguage('fa');
 	});
@@ -155,6 +161,67 @@ describe('<UserGuidePage /> - structure', () => {
 	it('renders the "Good to know" note of a section as an info alert', () => {
 		mountGuide();
 		cy.get('[data-testid="guide-note-rules"]').should('contain', 'ARM_DISABLE_RULES');
+	});
+
+	it('uses content-independent keys when control/step text is duplicated (SRM-1115-029)', () => {
+		const originalControls = i18n.getResource(
+			'en',
+			'translation',
+			'guide.sections.getting-started.controls'
+		);
+		const originalSteps = i18n.getResource(
+			'en',
+			'translation',
+			'guide.sections.getting-started.steps'
+		);
+
+		i18n.addResource('en', 'translation', 'guide.sections.getting-started.controls', [
+			'Duplicate control text',
+			'Duplicate control text',
+		]);
+		i18n.addResource('en', 'translation', 'guide.sections.getting-started.steps', [
+			'Duplicate step text',
+			'Duplicate step text',
+		]);
+		restoreGuideResources = () => {
+			i18n.addResource(
+				'en',
+				'translation',
+				'guide.sections.getting-started.controls',
+				originalControls
+			);
+			i18n.addResource(
+				'en',
+				'translation',
+				'guide.sections.getting-started.steps',
+				originalSteps
+			);
+		};
+
+		cy.window().then((win) => {
+			cy.spy(win.console, 'error').as('consoleError');
+		});
+
+		mountGuide({ language: 'en', direction: 'ltr' });
+		// changeLanguage resolves asynchronously; queue it as a command so the
+		// mounted page re-renders with the patched English bundle before assertions.
+		cy.then(() => i18n.changeLanguage('en'));
+
+		cy.get('[data-testid="guide-section-getting-started"]').within(() => {
+			cy.get('ul li').should('have.length', 2).each(($li) => {
+				expect($li.text(), 'duplicate control text').to.equal('Duplicate control text');
+			});
+			cy.get('ol li').should('have.length', 2).each(($li) => {
+				expect($li.text(), 'duplicate step text').to.equal('Duplicate step text');
+			});
+		});
+
+		cy.get('@consoleError').should((spy) => {
+			const duplicateKeyWarnings = spy
+				.getCalls()
+				.filter((call) => call.args.some((arg) => String(arg).includes('same key')));
+			expect(duplicateKeyWarnings, 'React duplicate-key warnings').to.have.length(0);
+		});
 	});
 });
 

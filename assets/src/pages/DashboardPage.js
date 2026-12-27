@@ -51,7 +51,8 @@ export function normalizeBool(value) {
 // Stat cards
 // ---------------------------------------------------------------------
 
-function StatCard({ icon: Icon, label, description, value, testId }) {
+function StatCard({ icon: Icon, label, description, value, testId, error, onRetry }) {
+	const { t } = useTranslation();
 	return (
 		<Card
 			variant="outlined"
@@ -84,23 +85,47 @@ function StatCard({ icon: Icon, label, description, value, testId }) {
 							{label}
 						</Typography>
 					</Stack>
-					<Typography
-						variant="h4"
-						sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-						data-testid={testId ? `${testId}-value` : undefined}
-					>
-						{value}
-					</Typography>
-					{/* minHeight keeps the four cards visually balanced when the
-					    contextual descriptions wrap onto a different number of
-					    lines at narrow widths. */}
-					<Typography
-						variant="caption"
-						color="text.secondary"
-						sx={{ display: 'block', minHeight: 28 }}
-					>
-						{description}
-					</Typography>
+					{/* SRM-1115-030: a failed source must not masquerade as a
+					    real zero. Each affected card explains the failure and
+					    offers a retry scoped to that source. */}
+					{error ? (
+						<Alert
+							severity="error"
+							data-testid={`${testId}-error`}
+							action={
+								<Button
+									color="inherit"
+									size="small"
+									onClick={onRetry}
+									data-testid={`${testId}-retry`}
+								>
+									{t('common.retry')}
+								</Button>
+							}
+						>
+							{typeof error === 'string' && error.trim() ? error : t('common.error')}
+						</Alert>
+					) : (
+						<>
+							<Typography
+								variant="h4"
+								sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+								data-testid={testId ? `${testId}-value` : undefined}
+							>
+								{value}
+							</Typography>
+							{/* minHeight keeps the four cards visually balanced when the
+							    contextual descriptions wrap onto a different number of
+							    lines at narrow widths. */}
+							<Typography
+								variant="caption"
+								color="text.secondary"
+								sx={{ display: 'block', minHeight: 28 }}
+							>
+								{description}
+							</Typography>
+						</>
+					)}
 				</Stack>
 			</CardContent>
 		</Card>
@@ -116,7 +141,7 @@ function StatCard({ icon: Icon, label, description, value, testId }) {
 // the page fetches anyway - no extra requests, no invented history.
 // Axis-free and dependency-free on purpose: bars are divs, labels are text
 // with fixed width bands, so the layout mirrors automatically in RTL.
-function RoleDistributionCard({ roles }) {
+function RoleDistributionCard({ roles, error, onRetry }) {
 	const { t } = useTranslation();
 
 	const sorted = useMemo(
@@ -141,7 +166,20 @@ function RoleDistributionCard({ roles }) {
 					{t('dashboard.distribution.subtitle')}
 				</Typography>
 
-				{max === 0 ? (
+				{error ? (
+					<Alert
+						severity="error"
+						sx={{ mt: 2 }}
+						data-testid="dashboard-distribution-error"
+						action={
+							<Button color="inherit" size="small" onClick={onRetry} data-testid="dashboard-distribution-retry">
+								{t('common.retry')}
+							</Button>
+						}
+					>
+						{typeof error === 'string' && error.trim() ? error : t('common.error')}
+					</Alert>
+				) : max === 0 ? (
 					<Box sx={{ py: 6 }} data-testid="dashboard-distribution-empty">
 						<Typography variant="body2" color="text.secondary" align="center">
 							{t('dashboard.distribution.empty')}
@@ -223,7 +261,7 @@ function RoleDistributionCard({ roles }) {
 // Recent activity
 // ---------------------------------------------------------------------
 
-function RecentActivityCard({ entries }) {
+function RecentActivityCard({ entries, error, onRetry }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 
@@ -245,7 +283,20 @@ function RecentActivityCard({ entries }) {
 					{t('dashboard.activity.subtitle')}
 				</Typography>
 
-				{entries.length === 0 ? (
+				{error ? (
+					<Alert
+						severity="error"
+						sx={{ mt: 2 }}
+						data-testid="dashboard-activity-error"
+						action={
+							<Button color="inherit" size="small" onClick={onRetry} data-testid="dashboard-activity-retry">
+								{t('common.retry')}
+							</Button>
+						}
+					>
+						{typeof error === 'string' && error.trim() ? error : t('common.error')}
+					</Alert>
+				) : entries.length === 0 ? (
 					<Box sx={{ py: 5 }} data-testid="dashboard-activity-empty">
 						<Typography variant="body2" color="text.secondary" align="center">
 							{t('audit.noEntries')}
@@ -388,13 +439,25 @@ export default function DashboardPage() {
 	const capabilitiesError = useStoreState((s) => s.capabilities.error);
 	const auditError = useStoreState((s) => s.audit.previewError);
 	const rulesError = useStoreState((s) => s.rules.error);
-	const failedImports = [
-		{ error: rolesError, fetch: fetchRoles },
-		{ error: capabilitiesError, fetch: fetchCapabilities },
-		{ error: auditError, fetch: () => fetchAuditPreview({ page: 1, per_page: 5 }) },
-		{ error: rulesError, fetch: fetchRules },
-	].filter((source) => Boolean(source.error));
+	// SRM-1115-030: every loadable source is described once so the warning,
+	// all-failed condition and per-card retries cannot drift apart. Each card
+	// also receives its own source's failure/retry rather than only a page-level
+	// banner with a hard-coded source count.
+	const dataSources = [
+		{ key: 'roles', error: rolesError, retry: fetchRoles },
+		{ key: 'capabilities', error: capabilitiesError, retry: fetchCapabilities },
+		{
+			key: 'audit',
+			error: auditError,
+			retry: () => fetchAuditPreview({ page: 1, per_page: 5 }),
+		},
+		{ key: 'rules', error: rulesError, retry: fetchRules },
+	];
+	const failedImports = dataSources.filter((source) => Boolean(source.error));
 	const firstError = failedImports.length > 0 ? failedImports[0].error : null;
+	const retryAll = () => {
+		dataSources.forEach((source) => source.retry());
+	};
 
 	useEffect(() => {
 		fetchRoles();
@@ -412,7 +475,8 @@ export default function DashboardPage() {
 	// retry that re-runs the failed fetches.
 	if (
 		!loading &&
-		failedImports.length === 4 &&
+		dataSources.length > 0 &&
+		failedImports.length === dataSources.length &&
 		roles.length === 0 &&
 		capabilities.length === 0 &&
 		auditPreviewItems.length === 0 &&
@@ -421,16 +485,8 @@ export default function DashboardPage() {
 		return (
 			<Box>
 				<PageHeader title={t('dashboard.title')} description={t('dashboard.welcomeMessage')} />
-			<LicenseNotice />
-				<ErrorState
-					message={firstError}
-					onRetry={() => {
-						fetchRoles();
-						fetchCapabilities();
-						fetchAuditPreview({ page: 1, per_page: 5 });
-						fetchRules();
-					}}
-				/>
+				<LicenseNotice />
+				<ErrorState message={firstError} onRetry={retryAll} />
 			</Box>
 		);
 	}
@@ -458,7 +514,10 @@ export default function DashboardPage() {
 					sx={{ mb: 2 }}
 					data-testid="dashboard-partial-load-warning"
 				>
-					{t('dashboard.partialLoad', { failed: failedImports.length, total: 4 })}
+					{t('dashboard.partialLoad', {
+						failed: failedImports.length,
+						total: dataSources.length,
+					})}
 				</Alert>
 			)}
 
@@ -471,6 +530,8 @@ export default function DashboardPage() {
 						label={t('dashboard.totalRoles')}
 						description={t('dashboard.totalRolesDesc')}
 						value={roles.length}
+						error={rolesError}
+						onRetry={fetchRoles}
 						testId="dashboard-stat-roles"
 					/>
 				</Grid>
@@ -480,6 +541,8 @@ export default function DashboardPage() {
 						label={t('dashboard.totalCapabilities')}
 						description={t('dashboard.totalCapabilitiesDesc')}
 						value={capabilities.length}
+						error={capabilitiesError}
+						onRetry={fetchCapabilities}
 						testId="dashboard-stat-capabilities"
 					/>
 				</Grid>
@@ -489,6 +552,8 @@ export default function DashboardPage() {
 						label={t('dashboard.recentChanges')}
 						description={t('dashboard.recentChangesDesc')}
 						value={recentChangesValue}
+						error={auditError}
+						onRetry={() => fetchAuditPreview({ page: 1, per_page: 5 })}
 						testId="dashboard-stat-recent-changes"
 					/>
 				</Grid>
@@ -498,15 +563,21 @@ export default function DashboardPage() {
 						label={t('dashboard.activeRules')}
 						description={t('dashboard.activeRulesDesc', { total: rules.length })}
 						value={activeRulesCount}
+						error={rulesError}
+						onRetry={fetchRules}
 						testId="dashboard-stat-active-rules"
 					/>
 				</Grid>
 
 				<Grid size={{ xs: 12, md: 7 }}>
-					<RoleDistributionCard roles={roles} />
+					<RoleDistributionCard roles={roles} error={rolesError} onRetry={fetchRoles} />
 				</Grid>
 				<Grid size={{ xs: 12, md: 5 }}>
-					<RecentActivityCard entries={auditPreviewItems} />
+					<RecentActivityCard
+						entries={auditPreviewItems}
+						error={auditError}
+						onRetry={() => fetchAuditPreview({ page: 1, per_page: 5 })}
+					/>
 				</Grid>
 
 				<Grid size={{ xs: 12 }}>

@@ -1,0 +1,12 @@
+Synergy Role Manager v1.1.15 - remediation verification environment
+Captured UTC: 2026-12-27T01:52:34Z
+Working directory: D:\wamp64\www\wordpressProjects\wp-content\plugins\synergy-role-manager
+Git HEAD: a773104de76da45526c8ff765441953cdebe1fa0
+HEAD subject: Import Synergy Role Manager v1.1.15
+PHP: 8.2.27
+Node: v26.13.1
+NPM: 12.2.2
+Cypress: Cypress package version: 15.17.0
+Isolated WP clone: C:\Users\Synergy\AppData\Local\Temp\opencode\srm-wp-remediation-1115
+Isolated WP URL: http://127.0.0.1:18099
+Isolated DBs: srm_remediation_1115, srm_mig_1115, srm_uninstall_1115 (never main wordpress_projects)

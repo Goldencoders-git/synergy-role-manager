@@ -344,6 +344,7 @@ if ( ! function_exists( 'get_userdata' ) ) {
 		$user->roles        = $data['roles'] ?? array();
 		$user->display_name = $data['display_name'] ?? ( $data['user_login'] ?? ( 'user' . (int) $user_id ) );
 		$user->user_login   = $data['user_login'] ?? ( 'user' . (int) $user_id );
+		$user->allcaps      = $data['allcaps'] ?? array();
 		return $user;
 	}
 }
@@ -443,6 +444,9 @@ if ( ! function_exists( 'url_to_postid' ) ) {
 	 * ($GLOBALS['arm_test_url_post_map'][ url ] = post_id).
 	 */
 	function url_to_postid( $url ) {
+		if ( isset( $GLOBALS['arm_test_url_to_postid_probe'] ) && is_callable( $GLOBALS['arm_test_url_to_postid_probe'] ) ) {
+			call_user_func( $GLOBALS['arm_test_url_to_postid_probe'], (string) $url );
+		}
 		return (int) ( $GLOBALS['arm_test_url_post_map'][ (string) $url ] ?? 0 );
 	}
 }
@@ -483,6 +487,19 @@ if ( ! function_exists( 'wp_get_post_terms' ) ) {
 			$out[]           = $object;
 		}
 		return $out;
+	}
+}
+
+if ( ! function_exists( 'is_super_admin' ) ) {
+	/**
+	 * Mimics WordPress core's is_super_admin(): its capability probe goes
+	 * through map_meta_cap(), so RuleEngine must never call it from inside
+	 * the map_meta_cap filter (that would recurse infinitely).
+	 */
+	function is_super_admin( $user_id = false ) {
+		$GLOBALS['arm_test_is_super_admin_calls'] = (int) ( $GLOBALS['arm_test_is_super_admin_calls'] ?? 0 ) + 1;
+		$user_id = $user_id ? (int) $user_id : (int) get_current_user_id();
+		return user_can( $user_id, 'delete_users' );
 	}
 }
 
@@ -1244,6 +1261,7 @@ function test_reset(): void {
 	$GLOBALS['arm_test_posts'] = array();
 	$GLOBALS['arm_test_roles'] = array();
 	$GLOBALS['arm_test_wp_timezone'] = null;
+	$GLOBALS['arm_test_is_super_admin_calls'] = 0;
 	$GLOBALS['arm_test_filters'] = array();
 	$GLOBALS['arm_test_inserts'] = array();
 	// Phase 4 (H-1 tests): rule-store + delete-failure state must not leak

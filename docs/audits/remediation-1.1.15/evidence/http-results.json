@@ -1,0 +1,2269 @@
+{
+    "generated_at": "2026-12-27T00:57:34+00:00",
+    "target": "http://127.0.0.1:18099",
+    "database": "srm_remediation_1115",
+    "summary": {
+        "total": 193,
+        "passed": 193,
+        "failed": 0
+    },
+    "results": [
+        {
+            "name": "bootstrap.ping_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "ok": true,
+                    "locale": "fa_IR",
+                    "is_rtl": true,
+                    "permalink": "/%postname%/",
+                    "active_theme": "twentytwentyfive",
+                    "plugin_active": true
+                }
+            }
+        },
+        {
+            "name": "bootstrap.isolated_site_facts",
+            "pass": true,
+            "detail": {
+                "ok": true,
+                "locale": "fa_IR",
+                "is_rtl": true,
+                "permalink": "/%postname%/",
+                "active_theme": "twentytwentyfive",
+                "plugin_active": true
+            }
+        },
+        {
+            "name": "auth.login_admin",
+            "pass": true,
+            "detail": {
+                "get": 200,
+                "login": 302,
+                "loc": "http://127.0.0.1:18099/wp-admin/",
+                "nonce": "11c806f4db",
+                "nonce_s": 200
+            }
+        },
+        {
+            "name": "auth.login_sub",
+            "pass": true,
+            "detail": {
+                "get": 200,
+                "login": 302,
+                "loc": "http://127.0.0.1:18099/wp-admin/profile.php",
+                "nonce": "3194d64360",
+                "nonce_s": 200
+            }
+        },
+        {
+            "name": "auth.login_editor",
+            "pass": true,
+            "detail": {
+                "get": 200,
+                "login": 302,
+                "loc": "http://127.0.0.1:18099/wp-admin/",
+                "nonce": "35de7ea78e",
+                "nonce_s": 200
+            }
+        },
+        {
+            "name": "auth.login_mgr",
+            "pass": true,
+            "detail": {
+                "get": 200,
+                "login": 302,
+                "loc": "http://127.0.0.1:18099/wp-admin/profile.php",
+                "nonce": "5780b3ba11",
+                "nonce_s": 200
+            }
+        },
+        {
+            "name": "rules.meta_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "types": [
+                    "time",
+                    "ip",
+                    "ownership",
+                    "user_meta",
+                    "role",
+                    "user_identity",
+                    "login_state",
+                    "content_type",
+                    "content_item",
+                    "taxonomy"
+                ],
+                "target_types": [
+                    {
+                        "type": "capability",
+                        "value": "none"
+                    },
+                    {
+                        "type": "post_type",
+                        "value": "post_type_slug"
+                    },
+                    {
+                        "type": "post",
+                        "value": "post_id"
+                    },
+                    {
+                        "type": "taxonomy",
+                        "value": "taxonomy_or_taxonomy:term_id"
+                    },
+                    {
+                        "type": "media",
+                        "value": "empty_or_attachment_id"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "rules.meta_protected_capabilities",
+            "pass": true,
+            "detail": {
+                "count": 31,
+                "list": [
+                    "manage_options",
+                    "activate_plugins",
+                    "read",
+                    "edit_users",
+                    "create_users",
+                    "delete_users",
+                    "promote_users",
+                    "list_users",
+                    "remove_users",
+                    "delete_plugins",
+                    "edit_plugins",
+                    "install_plugins",
+                    "update_plugins",
+                    "delete_themes",
+                    "edit_themes",
+                    "install_themes",
+                    "update_themes",
+                    "switch_themes",
+                    "edit_theme_options",
+                    "manage_network",
+                    "manage_sites",
+                    "create_sites",
+                    "delete_sites",
+                    "setup_network",
+                    "update_core",
+                    "export",
+                    "import",
+                    "unfiltered_html",
+                    "unfiltered_upload",
+                    "edit_dashboard",
+                    "customize"
+                ]
+            }
+        },
+        {
+            "name": "rules.meta_requires_manage_options",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "rest_forbidden",
+                    "message": "با عرض پوزش، شما اجازهٔ این کار را ندارید.",
+                    "data": {
+                        "status": 403
+                    }
+                }
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:manage_options",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:activate_plugins",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:read",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:edit_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:create_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:delete_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:promote_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:list_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:remove_users",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:delete_plugins",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:edit_plugins",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:install_plugins",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:update_plugins",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:delete_themes",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:edit_themes",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:install_themes",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:update_themes",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:switch_themes",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:edit_theme_options",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:manage_network",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:manage_sites",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:create_sites",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:delete_sites",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:setup_network",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:update_core",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:export",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:import",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:unfiltered_html",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:unfiltered_upload",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:edit_dashboard",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.protected_capability_rejected:customize",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.role_scope_administrator_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.role_scope_nonexistent_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.malformed_target_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.malformed_target_type_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "rest_invalid_param"
+            }
+        },
+        {
+            "name": "rules.capability_target_requires_capability",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.capability_target_edit_posts_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "id": 46,
+                "json": {
+                    "id": 46
+                }
+            }
+        },
+        {
+            "name": "rules.get_single_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "id": "46",
+                    "rule_name": "CRUD edit_posts",
+                    "description": "",
+                    "role_key": null,
+                    "capability_key": "edit_posts",
+                    "match_logic": "AND",
+                    "rule_action": "deny",
+                    "is_active": 1,
+                    "priority": "91",
+                    "target_type": "capability",
+                    "target_value": null,
+                    "action_config": [],
+                    "created_by": "1",
+                    "created_at": "2026-12-27 00:56:53",
+                    "updated_at": "2026-12-27 00:56:53",
+                    "conditions": [
+                        {
+                            "type": "login_state",
+                            "value": {
+                                "state": "authenticated"
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "rules.delete_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "deleted": true
+                }
+            }
+        },
+        {
+            "name": "rules.delete_repeat_404_envelope",
+            "pass": true,
+            "detail": {
+                "status": 404,
+                "json": {
+                    "deleted": false
+                }
+            }
+        },
+        {
+            "name": "rules.redirect_protocol_relative_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.redirect_javascript_scheme_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "code": "arm_rule_invalid"
+            }
+        },
+        {
+            "name": "rules.redirect_local_path_accepted",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "id": 47
+            }
+        },
+        {
+            "name": "rules.redirect_https_accepted",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "id": 48
+            }
+        },
+        {
+            "name": "rules.list_sorted_priority_asc_id_asc",
+            "pass": true,
+            "detail": {
+                "ids": [
+                    50,
+                    49,
+                    51
+                ],
+                "expected": [
+                    50,
+                    49,
+                    51
+                ],
+                "status": 200
+            }
+        },
+        {
+            "name": "rules.user_can_enforcement_non_admin_denied",
+            "pass": true,
+            "detail": {
+                "user_id": 3,
+                "cap": "edit_posts",
+                "can": false,
+                "roles": [
+                    "editor"
+                ]
+            }
+        },
+        {
+            "name": "rules.user_can_administrator_exempt_no_recursion",
+            "pass": true,
+            "detail": {
+                "user_id": 1,
+                "cap": "edit_posts",
+                "can": true,
+                "roles": [
+                    "administrator"
+                ]
+            }
+        },
+        {
+            "name": "rules.user_can_restored_after_delete",
+            "pass": true,
+            "detail": {
+                "editor": {
+                    "user_id": 3,
+                    "cap": "edit_posts",
+                    "can": true,
+                    "roles": [
+                        "editor"
+                    ]
+                },
+                "admin": {
+                    "user_id": 1,
+                    "cap": "edit_posts",
+                    "can": true,
+                    "roles": [
+                        "administrator"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "capabilities.shape_includes_attribution_by_role",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "count": 61
+            }
+        },
+        {
+            "name": "attribution.reconcile_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "reconciled": true
+                }
+            }
+        },
+        {
+            "name": "attribution.list_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "count": 120
+            }
+        },
+        {
+            "name": "attribution.baseline_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "count": 117
+            }
+        },
+        {
+            "name": "capabilities.attribution_by_role_populated",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "capabilities_with_attribution": 61
+            }
+        },
+        {
+            "name": "audit.list_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "total": 3,
+                "items": 3
+            }
+        },
+        {
+            "name": "settings.defaults_get",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": true
+                }
+            }
+        },
+        {
+            "name": "settings.invalid_boolean_rejected_unchanged",
+            "pass": true,
+            "detail": {
+                "put_status": 400,
+                "put": {
+                    "code": "arm_invalid_settings",
+                    "message": "مقدار «فعال‌سازی ردیابی» باید بولین معتبر باشد (true/false یا 1/0).",
+                    "data": {
+                        "status": 400,
+                        "field": "enable_backtrace_tracking"
+                    }
+                },
+                "after": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": true
+                }
+            }
+        },
+        {
+            "name": "settings.string_false_persists_false",
+            "pass": true,
+            "detail": {
+                "put": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": false,
+                    "changed": true
+                },
+                "after": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": false
+                }
+            }
+        },
+        {
+            "name": "settings.invalid_retention_rejected_unchanged",
+            "pass": true,
+            "detail": {
+                "put_status": 400,
+                "put": {
+                    "code": "arm_invalid_settings",
+                    "message": "مقدار «backtrace_log_retention_days» باید عدد صحیح بین ۰ و 3650 باشد.",
+                    "data": {
+                        "status": 400,
+                        "field": "backtrace_log_retention_days"
+                    }
+                },
+                "after": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": false
+                }
+            }
+        },
+        {
+            "name": "settings.out_of_range_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "json": {
+                    "code": "arm_invalid_settings",
+                    "message": "مقدار «snapshot_retention_days» باید عدد صحیح بین ۰ و 3650 باشد.",
+                    "data": {
+                        "status": 400,
+                        "field": "snapshot_retention_days"
+                    }
+                }
+            }
+        },
+        {
+            "name": "settings.valid_put_persists",
+            "pass": true,
+            "detail": {
+                "put": {
+                    "backtrace_log_retention_days": 45,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": false,
+                    "changed": true
+                },
+                "after": {
+                    "backtrace_log_retention_days": 45,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": false
+                }
+            }
+        },
+        {
+            "name": "settings.restore_and_noop_flag",
+            "pass": true,
+            "detail": {
+                "restore": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": true,
+                    "changed": true
+                },
+                "noop": {
+                    "backtrace_log_retention_days": 30,
+                    "snapshot_retention_days": 90,
+                    "enable_backtrace_tracking": true,
+                    "changed": false
+                }
+            }
+        },
+        {
+            "name": "content.unknown_condition_inconclusive_allows",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "slug": "srm-restricted-post-a"
+            }
+        },
+        {
+            "name": "content.anon_deny_rule_created_after_unknown",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "json": {
+                    "id": 53
+                }
+            }
+        },
+        {
+            "name": "content.anon_deny_frontend_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "has_markup": true
+            }
+        },
+        {
+            "name": "content.anon_deny_rest_single_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 53
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.subscriber_not_denied_frontend",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.subscriber_not_denied_rest",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.admin_exempt_frontend_and_rest",
+            "pass": true,
+            "detail": {
+                "frontend": 200,
+                "rest": 200
+            }
+        },
+        {
+            "name": "content.or_true_or_unknown_restricts_anonymous_frontend",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.or_true_or_unknown_restricts_anonymous_rest",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 54
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.or_false_or_unknown_inconclusive_allows_subscriber_frontend",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.or_false_or_unknown_inconclusive_allows_subscriber_rest",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.ip_whitelist_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201
+            }
+        },
+        {
+            "name": "content.ip_whitelist_unlisted_client_restricted_frontend",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.ip_whitelist_unlisted_subscriber_restricted_frontend",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.ip_whitelist_admin_exempt",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.ip_whitelist_unlisted_subscriber_restricted_rest",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 55
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.ip_blacklist_unlisted_client_not_restricted",
+            "pass": true,
+            "detail": {
+                "create": 201,
+                "status": 200
+            }
+        },
+        {
+            "name": "content.post9_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "id": 57
+            }
+        },
+        {
+            "name": "content.post9_anon_frontend_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.post9_subscriber_frontend_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.post9_admin_frontend_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.post9_anon_rest_single_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.post9_subscriber_rest_single_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.post9_admin_rest_single_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.post9_rest_revisions_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.block_renderer_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.block_renderer_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.oembed_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.oembed_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.rest_comments_by_post_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.rest_single_comment_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.rest_single_comment_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 57
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.rest_single_comment_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.rest_comments_collection_hides_restricted_anon",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    2,
+                    1
+                ]
+            }
+        },
+        {
+            "name": "content.rest_comments_collection_hides_restricted_subscriber",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    2,
+                    1
+                ]
+            }
+        },
+        {
+            "name": "content.rest_comments_collection_admin_includes_all",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    3,
+                    2,
+                    1
+                ]
+            }
+        },
+        {
+            "name": "content.frontend_search_excludes_restricted_post",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "contains_permalink": false
+            }
+        },
+        {
+            "name": "content.frontend_search_excludes_restricted_post_subscriber",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.frontend_search_admin_includes_restricted_post",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "contains_permalink": true
+            }
+        },
+        {
+            "name": "content.rest_search_excludes_restricted_post_subscriber",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": []
+            }
+        },
+        {
+            "name": "content.rest_search_admin_includes_restricted_post",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    9
+                ]
+            }
+        },
+        {
+            "name": "content.category_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "id": 58
+            }
+        },
+        {
+            "name": "content.category_archive_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "url": "/category/srm-cat-a/"
+            }
+        },
+        {
+            "name": "content.category_archive_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.category_query_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.category_archive_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.category_singular_post10_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 58
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.category_singular_post5_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 58
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.category_singular_post10_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.category_singular_post10_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.category_rest_listing_excludes_anon",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": []
+            }
+        },
+        {
+            "name": "content.category_rest_listing_excludes_subscriber",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": []
+            }
+        },
+        {
+            "name": "content.category_rest_listing_admin_includes",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    5,
+                    10
+                ]
+            }
+        },
+        {
+            "name": "content.category_search_excludes_anon",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.category_search_admin_includes",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_post_type_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201
+            }
+        },
+        {
+            "name": "content.book_query_archive_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_query_feed_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_rewrite_archive_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_genre_archive_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_singular_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_search_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_archive_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_search_admin_200_includes",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "contains_permalink": true
+            }
+        },
+        {
+            "name": "content.book_rest_collection_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 59
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.book_rest_single_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 59
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.book_rest_single_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_rest_collection_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_rest_single_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_genre_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201
+            }
+        },
+        {
+            "name": "content.book_genre_archive_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "url": "/srm-genre/srm-scifi-genre/"
+            }
+        },
+        {
+            "name": "content.book_genre_archive_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_genre_singular_anon_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_genre_rest_single_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403
+            }
+        },
+        {
+            "name": "content.book_genre_rest_listing_excludes_anon",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": []
+            }
+        },
+        {
+            "name": "content.book_genre_rest_listing_admin_includes",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "ids": [
+                    12,
+                    11
+                ]
+            }
+        },
+        {
+            "name": "content.book_genre_search_excludes_anon",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.book_genre_search_admin_includes",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.post_type_post_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201
+            }
+        },
+        {
+            "name": "content.rest_search_route_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 61
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.rest_search_route_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "count": 5
+            }
+        },
+        {
+            "name": "content.media_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "json": {
+                    "id": 62
+                }
+            }
+        },
+        {
+            "name": "content.media_rest_collection_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 62
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.media_rest_item_subscriber_403",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_content_restricted",
+                    "message": "You do not have access to this content.",
+                    "data": {
+                        "status": 403,
+                        "rule_id": 62
+                    }
+                }
+            }
+        },
+        {
+            "name": "content.media_rest_collection_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.media_rest_item_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.redirect_rule_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "json": {
+                    "id": 63
+                }
+            }
+        },
+        {
+            "name": "content.redirect_rule_anonymous_302_location",
+            "pass": true,
+            "detail": {
+                "status": 302,
+                "location": "/local-path"
+            }
+        },
+        {
+            "name": "content.redirect_rule_subscriber_302_location",
+            "pass": true,
+            "detail": {
+                "status": 302,
+                "location": "/local-path"
+            }
+        },
+        {
+            "name": "content.redirect_rule_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "content.message_rule_renders_configured_message",
+            "pass": true,
+            "detail": {
+                "create": 201,
+                "status": 403,
+                "has_message": true
+            }
+        },
+        {
+            "name": "content.message_rule_admin_200",
+            "pass": true,
+            "detail": {
+                "status": 200
+            }
+        },
+        {
+            "name": "inspector.admin_content_check_not_applicable_overall_allowed",
+            "pass": true,
+            "detail": {
+                "create": 201,
+                "status": 200,
+                "overall": "allowed",
+                "check": {
+                    "id": "synergy-content-access",
+                    "source": "synergy",
+                    "label": "Content access rules",
+                    "capability": "",
+                    "rule_id": 0,
+                    "rule_action": "",
+                    "link": {
+                        "label": "Open Rule Builder",
+                        "url": "#/rules"
+                    },
+                    "result": "not_applicable",
+                    "explanation": "Content-access rules do not apply to administrators (manage_options), matching enforcement."
+                }
+            }
+        },
+        {
+            "name": "inspector.subscriber_content_check_deny_overall_denied",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "overall": "denied",
+                "check": {
+                    "id": "synergy-content-access",
+                    "source": "synergy",
+                    "label": "Content access rules",
+                    "capability": "",
+                    "rule_id": 65,
+                    "rule_action": "deny",
+                    "link": {
+                        "label": "Open Rule Builder",
+                        "url": "#/rules"
+                    },
+                    "result": "deny",
+                    "explanation": "Rule \"Inspector post 9\" (deny, priority 10) withholds this content from Srm_sub. This decision comes from the shared content-access evaluator, the same code that enforces the request."
+                }
+            }
+        },
+        {
+            "name": "inspector.compare_roles_ok",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "roles": {
+                    "administrator": "allowed",
+                    "editor": "denied",
+                    "author": "denied",
+                    "contributor": "denied",
+                    "subscriber": "denied",
+                    "srm_mgr_role": "allowed"
+                }
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_pagination_shape",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "total": 29,
+                "page": 1,
+                "per_page": 10,
+                "pages": 3,
+                "has_more": true,
+                "first": {
+                    "id": 1,
+                    "user_login": "admin",
+                    "display_name": "admin"
+                },
+                "missing_keys": []
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_item_shape",
+            "pass": true,
+            "detail": {
+                "id": 1,
+                "user_login": "admin",
+                "display_name": "admin"
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_last_page",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "page": 3,
+                "total": 29,
+                "count": 9,
+                "has_more": false
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_search",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "total": 25,
+                "count": 25,
+                "pages": 1,
+                "has_more": false
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_empty_search",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "items": [],
+                    "total": 0,
+                    "page": 1,
+                    "per_page": 50,
+                    "pages": 0,
+                    "has_more": false
+                }
+            }
+        },
+        {
+            "name": "lifecycle.users_picker_requires_manage_options",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "rest_forbidden",
+                    "message": "با عرض پوزش، شما اجازهٔ این کار را ندارید.",
+                    "data": {
+                        "status": 403
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.user5_baseline_without_edit_posts",
+            "pass": true,
+            "detail": {
+                "user_id": 5,
+                "cap": "edit_posts",
+                "can": false,
+                "roles": [
+                    "subscriber"
+                ]
+            }
+        },
+        {
+            "name": "lifecycle.actor_without_promote_users_forbidden",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_lifecycle_forbidden",
+                    "message": "شما اجازهٔ مدیریت نقش‌های کاربران را ندارید.",
+                    "data": {
+                        "status": 403
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.assign_protected_role_rejected",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_lifecycle_protected_role",
+                    "message": "این نقش محافظت‌شده است و از طریق چرخهٔ عمر قابل تخصیص یا حذف نیست.",
+                    "data": {
+                        "status": 403
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.assign_invalid_expiry_rejected",
+            "pass": true,
+            "detail": {
+                "status": 400,
+                "json": {
+                    "code": "arm_lifecycle_invalid_expiry",
+                    "message": "مدت یا تاریخ انقضا نامعتبر است (تاریخ باید در آینده باشد).",
+                    "data": {
+                        "status": 400
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.assign_author_created",
+            "pass": true,
+            "detail": {
+                "status": 201,
+                "json": {
+                    "id": 11,
+                    "expires_at": "2027-01-01 00:57:27",
+                    "assignment": {
+                        "id": 11,
+                        "user_id": 5,
+                        "user_login": "srm_target01",
+                        "display_name": "Srm_target01",
+                        "role_key": "author",
+                        "role_name": "author",
+                        "status": "expiring",
+                        "expires_at": "2027-01-01 00:57:27",
+                        "expires_local": "2027-01-01 00:57",
+                        "days_left": 5,
+                        "renewal_count": 0,
+                        "granted_at": "2026-12-27 00:57:27",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.assign_grants_role",
+            "pass": true,
+            "detail": {
+                "user_id": 5,
+                "cap": "edit_posts",
+                "can": true,
+                "roles": [
+                    "subscriber",
+                    "author"
+                ]
+            }
+        },
+        {
+            "name": "lifecycle.assign_duplicate_conflict",
+            "pass": true,
+            "detail": {
+                "status": 409,
+                "json": {
+                    "code": "arm_lifecycle_already_assigned",
+                    "message": "برای این کاربر یک تخصیص فعال از همین نقش وجود دارد؛ آن را تمدید کنید.",
+                    "data": {
+                        "status": 409
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.renew_increments_count_and_extends",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "old_expiry": "2027-01-01 00:57:27",
+                "new_expiry": "2027-01-04 00:57:27",
+                "json": {
+                    "id": 11,
+                    "expires_at": "2027-01-04 00:57:27",
+                    "assignment": {
+                        "id": 11,
+                        "user_id": 5,
+                        "user_login": "srm_target01",
+                        "display_name": "Srm_target01",
+                        "role_key": "author",
+                        "role_name": "author",
+                        "status": "active",
+                        "expires_at": "2027-01-04 00:57:27",
+                        "expires_local": "2027-01-04 00:57",
+                        "days_left": 8,
+                        "renewal_count": 1,
+                        "granted_at": "2026-12-27 00:57:27",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.events_list_assigned_and_renewed",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "event_types": [
+                    "assigned",
+                    "renewed"
+                ]
+            }
+        },
+        {
+            "name": "lifecycle.cancel_removes_managed_role",
+            "pass": true,
+            "detail": {
+                "cancel": {
+                    "id": 11,
+                    "role_removed": true,
+                    "assignment": {
+                        "id": 11,
+                        "user_id": 5,
+                        "user_login": "srm_target01",
+                        "display_name": "Srm_target01",
+                        "role_key": "author",
+                        "role_name": "author",
+                        "status": "cancelled",
+                        "expires_at": "2027-01-04 00:57:27",
+                        "expires_local": "2027-01-04 00:57",
+                        "days_left": 8,
+                        "renewal_count": 1,
+                        "granted_at": "2026-12-27 00:57:27",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                },
+                "user": {
+                    "user_id": 5,
+                    "cap": "edit_posts",
+                    "can": false,
+                    "roles": [
+                        "subscriber"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.cancel_repeat_not_active",
+            "pass": true,
+            "detail": {
+                "status": 409,
+                "json": {
+                    "code": "arm_lifecycle_not_active",
+                    "message": "این تخصیص دیگر فعال نیست.",
+                    "data": {
+                        "status": 409
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.renew_cancelled_not_active",
+            "pass": true,
+            "detail": {
+                "status": 409,
+                "json": {
+                    "code": "arm_lifecycle_not_active",
+                    "message": "این تخصیص دیگر فعال نیست.",
+                    "data": {
+                        "status": 409
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.cancel_keeps_preexisting_role",
+            "pass": true,
+            "detail": {
+                "assign": {
+                    "id": 12,
+                    "expires_at": "2027-01-01 00:57:30",
+                    "assignment": {
+                        "id": 12,
+                        "user_id": 6,
+                        "user_login": "srm_target02",
+                        "display_name": "Srm_target02",
+                        "role_key": "subscriber",
+                        "role_name": "subscriber",
+                        "status": "expiring",
+                        "expires_at": "2027-01-01 00:57:30",
+                        "expires_local": "2027-01-01 00:57",
+                        "days_left": 5,
+                        "renewal_count": 0,
+                        "granted_at": "2026-12-27 00:57:30",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                },
+                "cancel": {
+                    "id": 12,
+                    "role_removed": false,
+                    "assignment": {
+                        "id": 12,
+                        "user_id": 6,
+                        "user_login": "srm_target02",
+                        "display_name": "Srm_target02",
+                        "role_key": "subscriber",
+                        "role_name": "subscriber",
+                        "status": "cancelled",
+                        "expires_at": "2027-01-01 00:57:30",
+                        "expires_local": "2027-01-01 00:57",
+                        "days_left": 5,
+                        "renewal_count": 0,
+                        "granted_at": "2026-12-27 00:57:30",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                },
+                "user6": {
+                    "user_id": 6,
+                    "cap": "read",
+                    "can": true,
+                    "roles": [
+                        "subscriber"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.sweep_expires_and_removes_role",
+            "pass": true,
+            "detail": {
+                "assign": {
+                    "id": 13,
+                    "expires_at": "2026-12-28 00:57:31",
+                    "assignment": {
+                        "id": 13,
+                        "user_id": 5,
+                        "user_login": "srm_target01",
+                        "display_name": "Srm_target01",
+                        "role_key": "author",
+                        "role_name": "author",
+                        "status": "expiring",
+                        "expires_at": "2026-12-28 00:57:31",
+                        "expires_local": "2026-12-28 00:57",
+                        "days_left": 1,
+                        "renewal_count": 0,
+                        "granted_at": "2026-12-27 00:57:31",
+                        "granted_by": 1,
+                        "previous_roles": [
+                            "subscriber"
+                        ]
+                    }
+                },
+                "sweep": {
+                    "processed": 1,
+                    "expired": 1,
+                    "restored": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                    "locked": false
+                },
+                "status": "expired",
+                "user": {
+                    "user_id": 5,
+                    "cap": "edit_posts",
+                    "can": false,
+                    "roles": [
+                        "subscriber"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.sweep_second_run_idempotent",
+            "pass": true,
+            "detail": {
+                "sweep": {
+                    "processed": 0,
+                    "expired": 0,
+                    "restored": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                    "locked": false
+                },
+                "expired_events": 1
+            }
+        },
+        {
+            "name": "lifecycle.renew_protected_role_rejected",
+            "pass": true,
+            "detail": {
+                "status": 403,
+                "json": {
+                    "code": "arm_lifecycle_protected_role",
+                    "message": "این نقش محافظت‌شده است و از طریق چرخهٔ عمر قابل تخصیص یا حذف نیست.",
+                    "data": {
+                        "status": 403
+                    }
+                }
+            }
+        },
+        {
+            "name": "lifecycle.cancel_protected_role_keeps_administrator",
+            "pass": true,
+            "detail": {
+                "cancel": {
+                    "id": 14,
+                    "role_removed": false,
+                    "assignment": {
+                        "id": 14,
+                        "user_id": 1,
+                        "user_login": "admin",
+                        "display_name": "admin",
+                        "role_key": "administrator",
+                        "role_name": "administrator",
+                        "status": "cancelled",
+                        "expires_at": "2027-01-01 00:57:32",
+                        "expires_local": "2027-01-01 00:57",
+                        "days_left": 5,
+                        "renewal_count": 0,
+                        "granted_at": "2026-12-27 00:57:32",
+                        "granted_by": 1,
+                        "previous_roles": []
+                    }
+                },
+                "role_kept": "protected_role",
+                "admin": {
+                    "user_id": 1,
+                    "cap": "manage_options",
+                    "can": true,
+                    "roles": [
+                        "administrator"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.settings_defaults",
+            "pass": true,
+            "detail": {
+                "status": 200,
+                "json": {
+                    "behavior": "remove_role",
+                    "expiring_days": 7,
+                    "behaviors": [
+                        "remove_role",
+                        "restore_previous"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.settings_invalid_days_rejected_no_partial_write",
+            "pass": true,
+            "detail": {
+                "put": {
+                    "status": 400,
+                    "json": {
+                        "code": "arm_lifecycle_invalid_days",
+                        "message": "بازهٔ هشدار باید عددی بین ۰ و ۹۰ روز باشد.",
+                        "data": {
+                            "status": 400
+                        }
+                    }
+                },
+                "after": {
+                    "behavior": "remove_role",
+                    "expiring_days": 7,
+                    "behaviors": [
+                        "remove_role",
+                        "restore_previous"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.settings_invalid_behavior_rejected_no_partial_write",
+            "pass": true,
+            "detail": {
+                "put": {
+                    "status": 400,
+                    "json": {
+                        "code": "arm_lifecycle_invalid_behavior",
+                        "message": "رفتار انقضا معتبر نیست.",
+                        "data": {
+                            "status": 400
+                        }
+                    }
+                },
+                "after": {
+                    "behavior": "remove_role",
+                    "expiring_days": 7,
+                    "behaviors": [
+                        "remove_role",
+                        "restore_previous"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.settings_valid_put_persists",
+            "pass": true,
+            "detail": {
+                "put": {
+                    "behavior": "restore_previous",
+                    "expiring_days": 14,
+                    "behaviors": [
+                        "remove_role",
+                        "restore_previous"
+                    ]
+                },
+                "after": {
+                    "behavior": "restore_previous",
+                    "expiring_days": 14,
+                    "behaviors": [
+                        "remove_role",
+                        "restore_previous"
+                    ]
+                }
+            }
+        },
+        {
+            "name": "lifecycle.settings_restore_defaults",
+            "pass": true,
+            "detail": {
+                "behavior": "remove_role",
+                "expiring_days": 7,
+                "behaviors": [
+                    "remove_role",
+                    "restore_previous"
+                ]
+            }
+        }
+    ]
+}

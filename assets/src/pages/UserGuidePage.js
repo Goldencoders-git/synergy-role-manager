@@ -512,8 +512,12 @@ export default function UserGuidePage() {
 											{t('guide.controlsTitle')}
 										</Typography>
 										<Box component="ul" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.5 } }}>
-											{section.controls.map((item) => (
-												<Typography component="li" variant="body2" key={item}>
+											{section.controls.map((item, index) => (
+												<Typography
+													component="li"
+													variant="body2"
+													key={`${section.id}-control-${index}`}
+												>
 													{item}
 												</Typography>
 											))}
@@ -527,8 +531,12 @@ export default function UserGuidePage() {
 											{t('guide.stepsTitle')}
 										</Typography>
 										<Box component="ol" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.5 } }}>
-											{section.steps.map((step) => (
-												<Typography component="li" variant="body2" key={step}>
+											{section.steps.map((step, index) => (
+												<Typography
+													component="li"
+													variant="body2"
+													key={`${section.id}-step-${index}`}
+												>
 													{step}
 												</Typography>
 											))}

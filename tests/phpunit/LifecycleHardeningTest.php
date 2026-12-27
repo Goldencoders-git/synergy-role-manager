@@ -349,6 +349,58 @@ class LifecycleHardeningTest extends TestCase {
 		$this->assertCount( $events, RoleLifecycleService::events( $id ) );
 	}
 
+	public function testCompareAndSetUpdatesPassAlignedFormatsForEveryColumn(): void {
+		$created = RoleLifecycleService::assign(
+			array( 'user_id' => 5, 'role_key' => 'editor', 'duration_days' => 10 )
+		);
+		$id = (int) $created['id'];
+
+		$GLOBALS['arm_test_updates'] = array();
+		$renew = RoleLifecycleService::renew( $id, array( 'duration_days' => 5 ) );
+		$this->assertTrue( $renew['success'] );
+
+		$updates = array_values(
+			array_filter(
+				$GLOBALS['arm_test_updates'],
+				static function ( $update ): bool {
+					return false !== strpos( (string) ( $update['table'] ?? '' ), 'arm_role_lifecycles' );
+				}
+			)
+		);
+		$this->assertCount( 1, $updates, 'renew performs one compare-and-set update' );
+		$update = $updates[0];
+		$this->assertSame(
+			array( 'id', 'status', 'expires_at', 'renewal_count' ),
+			array_keys( $update['where'] )
+		);
+		$this->assertSame(
+			array( '%d', '%s', '%s', '%d' ),
+			array_values( $update['where_format'] ),
+			'string conditions must keep %s so active/expires_at are not coerced'
+		);
+		$this->assertCount(
+			count( $update['data'] ),
+			$update['format'],
+			'the data format list is aligned positionally with every updated column'
+		);
+
+		$GLOBALS['arm_test_updates'] = array();
+		$cancel = RoleLifecycleService::cancel( $id );
+		$this->assertTrue( $cancel['success'] );
+
+		$cancels = array_values(
+			array_filter(
+				$GLOBALS['arm_test_updates'],
+				static function ( $item ): bool {
+					return false !== strpos( (string) ( $item['table'] ?? '' ), 'arm_role_lifecycles' );
+				}
+			)
+		);
+		$this->assertCount( 1, $cancels, 'cancel performs one compare-and-set update' );
+		$this->assertSame( array( 'id', 'status' ), array_keys( $cancels[0]['where'] ) );
+		$this->assertSame( array( '%d', '%s' ), array_values( $cancels[0]['where_format'] ) );
+	}
+
 	public function testRenewStorageFailureIsReported(): void {
 		$created = RoleLifecycleService::assign(
 			array( 'user_id' => 5, 'role_key' => 'editor', 'duration_days' => 10 )

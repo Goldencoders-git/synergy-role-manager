@@ -1,0 +1,54 @@
+Synergy Role Manager v1.1.15 — read-only licensing and package recheck
+Captured: 2026-12-27 (UTC) against working tree HEAD a773104 ("Import Synergy Role Manager v1.1.15")
+Mode: read-only inspection. No licensing, publishing, packaging, or protected files were modified.
+
+1) Git status of excluded/unmodified paths
+Command:
+  git status --short -- publish.ps1 TestReleasePackage.ps1 publishPackages RTL_License_255c7cbb4a805598.php synergy-role-manager.php phpunit.xml
+Result: (empty — no tracked or untracked changes under those paths)
+
+2) File hashes
+SHA256  3AA3B396DFFB98B6AD43A0B84E19104AEDB433BD6D1A1AC94BC4BE53586E24EA  publish.ps1
+SHA256  DBBBEC366DB792C08BCB0B112285E2C19D8C332597667117EB49F5E012526676  TestReleasePackage.ps1
+SHA256  C6D2E00B4983F887C7C9D9EDACCBB3ECCB363AA9479E2708C3B79551FAD83B9C  synergy-role-manager.php
+SHA256  8DBE7CA6F2AD1B06BF9C9133217ECB7D3DE8DB535628598E3836044370CE5F6F  RTL_License_255c7cbb4a805598.php
+SHA1    134014E533F02DB93D96CF014695FC12ECC7AE28                          RTL_License_255c7cbb4a805598.php
+SHA256  AFA701DBF3821390FD8B6E245E9424DC898023DCF0520CA957CD384C6C06C8DA  phpunit.xml
+SHA256  226AFACC2CA75E7489628F886B2E9C0B3FE1224168DBCE718BD188AC1992BB8B  publishPackages/v1.1.15/manifest.json
+SHA256  A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0  publishPackages/v1.1.15/synergy-role-manager-1.1.15.zip
+
+3) Baseline package comparison
+Baseline evidence: docs/audits/full-stack-audit-1.1.15/package-v1.1.15-evidence.txt
+- manifest.json baseline SHA256 = 226AFACC2CA75E7489628F886B2E9C0B3FE1224168DBCE718BD188AC1992BB8B (MATCH)
+- zip baseline SHA256 = A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0, size = 1834352 (MATCH)
+- manifest content unchanged: version 1.1.15, created_utc 2026-12-10T23:30:00Z, archive synergy-role-manager-1.1.15.zip.
+
+4) Package archive inspection (System.IO.Compression.ZipFile, read-only)
+Entries: 58
+Contains RTL_License_255c7cbb4a805598.php: no
+Contains any 255c7cbb4a805598 license artifact: no
+Contains assets/src/: no
+Contains tests/: no
+Contains phpunit files: no
+Entry file entry: synergy-role-manager/synergy-role-manager.php (7530 bytes, 180 lines)
+Entry file SHA256: C6D2E00B4983F887C7C9D9EDACCBB3ECCB363AA9479E2708C3B79551FAD83B9C
+Entry file line 91 (package and workspace): //require_once $rtlLicenseFilePath;
+Entry contains class_exists($rtlLicenseClassName) check: yes
+Entry contains $rtlLicenseState diagnostic logic: yes
+Entry contains the deferred unconditional activation override ($rtlLicenseActive = true; / $rtlLicenseState = 'active';): yes (SRM-1115-001/002)
+Workspace entry file lines 86-92 are identical to packaged entry file lines 86-92.
+
+5) Protected baseline files (must remain unchanged; F-04, N-01, F-22, F-22-R2)
+SHA256  D7919F09026CD42F164D98B5810ADAFE6496BE0BEA68D3BD9E9914DA5B0165BC  assets/src/components/layout/AppLayout.js
+SHA256  3B108D688E0C355B7981FDEC56D361518797223E1F972CCC2F75F99F1DE480EE  assets/src/components/layout/wpAdminChrome.js
+SHA256  D31A67A013A0904E9B0511304D2E472F98FD978A88985BE8B5F7319DEDA4CA95  cypress/e2e/modal-sidebar-layout-shift.cy.js
+All three match the protected baseline hashes recorded before remediation and after the browser verification run.
+
+6) Deferred licensing findings (out of scope for this remediation cycle)
+SRM-1115-001 (Critical, Licensing/bootstrap): DEFERRED — LICENSING OUT OF SCOPE.
+  Entry still has commented require_once and unconditional active override; package still excludes the license artifact.
+SRM-1115-002 (High, Tests/licensing): DEFERRED — LICENSING OUT OF SCOPE.
+  tests/phpunit/LicenseEntryContractTest.php still asserts the temporary manual activation is preserved; bootstrap still predefines license constants; phpunit.xml unchanged.
+SRM-1115-007 (Medium, Licensing/REST): DEFERRED — LICENSING OUT OF SCOPE.
+  src/Rest/SettingsController.php update_settings() has no license gate; unlicensed tests cover only reads.
+Release readiness: NOT READY while deferred Critical/High licensing findings remain unresolved.

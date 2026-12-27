@@ -1,0 +1,20 @@
+﻿ M assets/src/pages/DashboardPage.js
+ M assets/src/pages/UserGuidePage.js
+ M assets/src/styles/global.scss
+ D assets/src/utils/stylisRtlPlugin.js.bak-rtl-20261028-004229
+ M cypress/component/UserGuidePage.cy.js
+ M dist/app.asset.php
+ M dist/app.css
+ M dist/app.js
+ M src/Access/ContentAccessService.php
+ M src/Lifecycle/RoleLifecycleRepository.php
+ M src/Rules/RuleEngine.php
+ M tests/phpunit/ARMTestWPDB.php
+ M tests/phpunit/ContentVisibilityTest.php
+ M tests/phpunit/LifecycleHardeningTest.php
+ M tests/phpunit/RuleEngineTest.php
+ M tests/phpunit/bootstrap.php
+?? cypress/component/DashboardPartialFailures.cy.js
+?? docs/audits/remediation-1.1.15/
+?? tests/phpunit/AssetPrivacyTest.php
+?? tests/phpunit/RepositoryHygieneTest.php

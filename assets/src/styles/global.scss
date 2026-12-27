@@ -1,4 +1,6 @@
-@import url('https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css');
+// SRM-1115-027: no external CDN font imports here. The admin panel must not
+// issue third-party requests (privacy/CSP/offline); the theme stack falls back
+// to locally installed/system fonts.
 
 // Direction is set as a dir attribute on #arm-root by App.js (from the
 // WordPress admin direction). No `direction: inherit` rule here: a CSS

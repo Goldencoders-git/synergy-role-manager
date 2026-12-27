@@ -1,0 +1,63 @@
+=== package manifest + zip hashes ===
+226AFACC2CA75E7489628F886B2E9C0B3FE1224168DBCE718BD188AC1992BB8B  ublishPackages\v1.1.15\manifest.json
+A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0  ublishPackages\v1.1.15\synergy-role-manager-1.1.15.zip
+=== package manifest content ===
+{
+    "plugin": "synergy-role-manager",
+    "version": "1.1.15",
+    "created_utc": "2026-12-10T23:30:00Z",
+    "archive": "synergy-role-manager-1.1.15.zip",
+    "archive_size": 1834352,
+    "sha256": "A2CB4164217D7EC6F2185E72969E3838D3587E0B89DA5B4C52582693400B04F0",
+    "note": "Re-created after adding assets/css/admin-notices.css, which publish.ps1 does not stage."
+}
+=== zip entry checks ===
+entries=58
+has_RTL_License=False
+has_assets_src=False
+has_tests=False
+has_phpunit=False
+has_license_artifact=False
+entry_path=synergy-role-manager/synergy-role-manager.php
+entry_bytes=7530
+entry_lines=180
+entry_sha256=C6D2E00B4983F887C7C9D9EDACCBB3ECCB363AA9479E2708C3B79551FAD83B9C
+entry_has_commented_require=True
+entry_has_license_class_check=True
+entry_has_license_state=True
+--- entry lines 84-100 ---
+84:
+85:
+86: // --------------------------------------------------------------------------------------------------- Start Load License
+87:
+88: $rtlLicenseFilePath = __DIR__ . DIRECTORY_SEPARATOR . 'RTL_License_255c7cbb4a805598.php';
+89:
+90: if (is_file($rtlLicenseFilePath)) {
+91:     //require_once $rtlLicenseFilePath;
+92: }
+93:
+94: // --------------------------------------------------------------------------------------------------- Start RTL License
+95:
+96: $rtlLicenseClassName = 'RTL_License_255c7cbb4a805598';
+97: $rtlLicenseActive = false;
+98:
+99: // Diagnostic verdict, recorded by THIS SAME single validation pass below.
+100: // It is not a second validation: it only captures WHY the pass concluded
+=== workspace entry override check ===
+84:
+85:
+86: // --------------------------------------------------------------------------------------------------- Start Load License
+87:
+88: $rtlLicenseFilePath = __DIR__ . DIRECTORY_SEPARATOR . 'RTL_License_255c7cbb4a805598.php';
+89:
+90: if (is_file($rtlLicenseFilePath)) {
+91:     //require_once $rtlLicenseFilePath;
+92: }
+93:
+94: // --------------------------------------------------------------------------------------------------- Start RTL License
+95:
+96: $rtlLicenseClassName = 'RTL_License_255c7cbb4a805598';
+97: $rtlLicenseActive = false;
+98:
+99: // Diagnostic verdict, recorded by THIS SAME single validation pass below.
+100: // It is not a second validation: it only captures WHY the pass concluded
