@@ -19,11 +19,18 @@ describe('User Guide', () => {
 		'dashboard',
 		'matrix',
 		'roles',
+		'lifecycle',
 		'attribution',
 		'audit',
+		'inspector',
+		'simulator',
 		'rules',
 		'settings',
 	];
+
+	// Sections added by F-05. They document real plugin pages, have full
+	// control/step/note copy, and deliberately do not carry screenshots.
+	const F05_SECTIONS = ['lifecycle', 'inspector', 'simulator'];
 
 	// "Permission Matrix" is the third section: numbering comes from the
 	// section order and is language independent.
@@ -72,6 +79,11 @@ describe('User Guide', () => {
 			expect(order, 'section order').to.deep.equal(SECTIONS);
 		});
 
+		cy.get('[data-testid="guide-toc"] [data-testid^="guide-toc-"]').should(
+			'have.length',
+			SECTIONS.length
+		);
+
 		// Controls, steps and the "good to know" note are rendered from the
 		// locale files, so a missing translation would leave empty blocks.
 		cy.get('[data-testid="guide-section-matrix"]').within(() => {
@@ -80,6 +92,26 @@ describe('User Guide', () => {
 			cy.get('ol li').should('have.length.greaterThan', 0);
 		});
 		cy.get('[data-testid="guide-note-rules"]').should('contain', 'ARM_DISABLE_RULES');
+
+		// F-05 sections: real headings, controls, steps and notes in order.
+		const F05_PERSIAN_TITLES = {
+			lifecycle: 'چرخه عمر نقش',
+			inspector: 'بازرس دسترسی',
+			simulator: 'شبیه‌ساز دسترسی',
+		};
+		F05_SECTIONS.forEach((id) => {
+			cy.get(`[data-testid="guide-section-${id}"]`).within(() => {
+				cy.contains('h2', F05_PERSIAN_TITLES[id]).should('be.visible');
+				cy.get('ul li').should('have.length.at.least', 4);
+				cy.get('ol li').should('have.length.at.least', 3);
+				cy.get(`[data-testid="guide-note-${id}"]`).should('not.be.empty');
+				cy.get('figure').should('have.length', 0);
+			});
+			cy.get(`[data-testid="guide-toc-${id}"]`).should(
+				'contain',
+				`${SECTIONS.indexOf(id) + 1}. `
+			);
+		});
 	});
 
 	it('navigates to a section from the contents list and highlights it', () => {
@@ -182,6 +214,16 @@ describe('User Guide', () => {
 			`${MATRIX_ENTRY_POSITION}. Permission Matrix`
 		);
 		cy.get('[data-testid="guide-toc-getting-started"]').should('contain', '1. Getting started');
+		cy.contains('h2', 'Role Lifecycle').should('be.visible');
+		cy.contains('h2', 'Access Inspector').should('be.visible');
+		cy.contains('h2', 'Permission Simulator').should('be.visible');
+		cy.get('[data-testid="guide-toc-lifecycle"]').should('contain', '5. Role Lifecycle');
+		cy.get('[data-testid="guide-toc-inspector"]').should('contain', '8. Access Inspector');
+		cy.get('[data-testid="guide-toc-simulator"]').should('contain', '9. Permission Simulator');
+		cy.get('[data-testid="guide-section-lifecycle"]').should('contain', 'New time-limited assignment');
+		cy.get('[data-testid="guide-section-inspector"]').should('contain', 'Compare roles');
+		cy.get('[data-testid="guide-section-simulator"]').should('contain', 'read-only');
+		cy.get('[data-testid="guide-content"] section').should('have.length', SECTIONS.length);
 		cy.get('figure[data-screenshot-name]')
 			.first()
 			.find('img')
@@ -207,6 +249,7 @@ describe('User Guide', () => {
 				expect($img[0].naturalWidth, 'assets/guide/en/overview.png').to.be.greaterThan(0);
 				expect($img[0].naturalHeight, 'assets/guide/en/overview.png').to.be.greaterThan(0);
 			});
+		cy.screenshot('guide-en-ltr', { capture: 'viewport', overwrite: true });
 
 		// Back to Persian: RTL again, same numbering, Persian copy.
 		cy.wpAdminLocale(PERSIAN);
@@ -219,6 +262,10 @@ describe('User Guide', () => {
 			'contain',
 			`${MATRIX_ENTRY_POSITION}. ماتریس دسترسی`
 		);
+		cy.contains('h2', 'چرخه عمر نقش').should('be.visible');
+		cy.contains('h2', 'بازرس دسترسی').should('be.visible');
+		cy.contains('h2', 'شبیه‌ساز دسترسی').should('be.visible');
+		cy.get('[data-testid="guide-content"] section').should('have.length', SECTIONS.length);
 
 		// Persian admin language -> the Persian pictures, twelve of them.
 		cy.get('figure[data-screenshot-language="fa"]').should('have.length', 12);
@@ -234,6 +281,7 @@ describe('User Guide', () => {
 				expect($img[0].complete, 'assets/guide/fa/overview.png').to.be.true;
 				expect($img[0].naturalWidth, 'assets/guide/fa/overview.png').to.be.greaterThan(0);
 			});
+		cy.screenshot('guide-fa-rtl', { capture: 'viewport', overwrite: true });
 	});
 
 	it('does not disturb navigation to the other admin pages', () => {

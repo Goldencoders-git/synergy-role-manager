@@ -1,0 +1,571 @@
+{
+    "generated_at": "2026-12-27T15:52:42+00:00",
+    "site_type": "single",
+    "wp_root": "C:/Users/Synergy/AppData/Local/Temp/opencode/srm-closure-single",
+    "wp_version": "7.2",
+    "php_version": "8.2.27",
+    "db_name": "srm_closure_1115_single",
+    "home_url": "http://127.0.0.1:18099/",
+    "site_url": "http://127.0.0.1:18099/",
+    "is_multisite": false,
+    "plugin_version": "1.1.15",
+    "plugin_filter": true,
+    "network_id": null,
+    "super_admins": [],
+    "wp_core_is_super_admin_source": "wp-includes/capabilities.php:1177-1198",
+    "users": {
+        "admin": {
+            "id": 1,
+            "roles": [
+                "administrator"
+            ],
+            "allcaps": [
+                "switch_themes",
+                "edit_themes",
+                "activate_plugins",
+                "edit_plugins",
+                "edit_users",
+                "edit_files",
+                "manage_options",
+                "moderate_comments",
+                "manage_categories",
+                "manage_links",
+                "upload_files",
+                "import",
+                "unfiltered_html",
+                "edit_posts",
+                "edit_others_posts",
+                "edit_published_posts",
+                "publish_posts",
+                "edit_pages",
+                "read",
+                "level_10",
+                "level_9",
+                "level_8",
+                "level_7",
+                "level_6",
+                "level_5",
+                "level_4",
+                "level_3",
+                "level_2",
+                "level_1",
+                "level_0",
+                "edit_others_pages",
+                "edit_published_pages",
+                "publish_pages",
+                "delete_pages",
+                "delete_others_pages",
+                "delete_published_pages",
+                "delete_posts",
+                "delete_others_posts",
+                "delete_published_posts",
+                "delete_private_posts",
+                "edit_private_posts",
+                "read_private_posts",
+                "delete_private_pages",
+                "edit_private_pages",
+                "read_private_pages",
+                "delete_users",
+                "create_users",
+                "unfiltered_upload",
+                "edit_dashboard",
+                "update_plugins",
+                "delete_plugins",
+                "install_plugins",
+                "update_themes",
+                "install_themes",
+                "update_core",
+                "list_users",
+                "remove_users",
+                "promote_users",
+                "edit_theme_options",
+                "delete_themes",
+                "export",
+                "administrator"
+            ],
+            "is_super_admin": true
+        },
+        "editor": {
+            "id": 2,
+            "roles": [
+                "editor"
+            ],
+            "allcaps": [
+                "moderate_comments",
+                "manage_categories",
+                "manage_links",
+                "upload_files",
+                "unfiltered_html",
+                "edit_posts",
+                "edit_others_posts",
+                "edit_published_posts",
+                "publish_posts",
+                "edit_pages",
+                "read",
+                "level_7",
+                "level_6",
+                "level_5",
+                "level_4",
+                "level_3",
+                "level_2",
+                "level_1",
+                "level_0",
+                "edit_others_pages",
+                "edit_published_pages",
+                "publish_pages",
+                "delete_pages",
+                "delete_others_pages",
+                "delete_published_pages",
+                "delete_posts",
+                "delete_others_posts",
+                "delete_published_posts",
+                "delete_private_posts",
+                "edit_private_posts",
+                "read_private_posts",
+                "delete_private_pages",
+                "edit_private_pages",
+                "read_private_pages",
+                "editor"
+            ],
+            "is_super_admin": false
+        },
+        "author": {
+            "id": 3,
+            "roles": [
+                "author"
+            ],
+            "allcaps": [
+                "upload_files",
+                "edit_posts",
+                "edit_published_posts",
+                "publish_posts",
+                "read",
+                "level_2",
+                "level_1",
+                "level_0",
+                "delete_posts",
+                "delete_published_posts",
+                "author"
+            ],
+            "is_super_admin": false
+        },
+        "rawsuper": {
+            "id": 4,
+            "roles": [
+                "subscriber"
+            ],
+            "allcaps": [
+                "read",
+                "level_0",
+                "subscriber",
+                "delete_users",
+                "edit_posts"
+            ],
+            "is_super_admin": true
+        },
+        "subscriber": {
+            "id": 5,
+            "roles": [
+                "subscriber"
+            ],
+            "allcaps": [
+                "read",
+                "level_0",
+                "subscriber",
+                "edit_posts"
+            ],
+            "is_super_admin": false
+        }
+    },
+    "summary": {
+        "total": 24,
+        "passed": 24,
+        "failed": 0
+    },
+    "checks": [
+        {
+            "name": "bootstrap.single_real_wordpress_runtime",
+            "pass": true,
+            "expected": {
+                "plugin_loaded": true,
+                "map_meta_cap_filter_registered": true,
+                "is_multisite": false
+            },
+            "actual": {
+                "plugin_loaded": true,
+                "map_meta_cap_filter_registered": true,
+                "is_multisite": false
+            },
+            "detail": "WordPress 7.2 PHP 8.2.27 DB srm_closure_1115_single"
+        },
+        {
+            "name": "single.unfiltered_html.admin.user_can",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=1 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 1,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.unfiltered_html.admin.current_user_can",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "current_user=1 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 1,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.unfiltered_html.editor.user_can",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=2 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 2,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.unfiltered_html.author.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=3 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 3,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.unfiltered_html.raw_delete_users_subscriber.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=4 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 4,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.unfiltered_html.plain_subscriber.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=5 cap=unfiltered_html caps_seen=unfiltered_html",
+            "user_id": 5,
+            "cap": "unfiltered_html"
+        },
+        {
+            "name": "single.delete_users.admin.user_can",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=1 cap=delete_users caps_seen=delete_users",
+            "user_id": 1,
+            "cap": "delete_users"
+        },
+        {
+            "name": "single.delete_users.editor.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=2 cap=delete_users caps_seen=delete_users",
+            "user_id": 2,
+            "cap": "delete_users"
+        },
+        {
+            "name": "single.delete_users.author.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=3 cap=delete_users caps_seen=delete_users",
+            "user_id": 3,
+            "cap": "delete_users"
+        },
+        {
+            "name": "single.delete_users.raw_delete_users_subscriber.user_can",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=4 cap=delete_users caps_seen=delete_users",
+            "user_id": 4,
+            "cap": "delete_users"
+        },
+        {
+            "name": "single.delete_users.plain_subscriber.user_can",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=5 cap=delete_users caps_seen=delete_users",
+            "user_id": 5,
+            "cap": "delete_users"
+        },
+        {
+            "name": "single.core_is_super_admin.admin",
+            "pass": true,
+            "expected": {
+                "is_super_admin": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "is_super_admin": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "core is_super_admin(1) caps_seen=delete_users",
+            "user_id": 1
+        },
+        {
+            "name": "single.core_is_super_admin.editor",
+            "pass": true,
+            "expected": {
+                "is_super_admin": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "is_super_admin": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "core is_super_admin(2) caps_seen=delete_users",
+            "user_id": 2
+        },
+        {
+            "name": "single.core_is_super_admin.raw_delete_users_subscriber",
+            "pass": true,
+            "expected": {
+                "is_super_admin": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "is_super_admin": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "core is_super_admin(4) caps_seen=delete_users",
+            "user_id": 4
+        },
+        {
+            "name": "setup.single.rule_created_edit_posts",
+            "pass": true,
+            "expected": {
+                "rule_id_positive": true
+            },
+            "actual": {
+                "id": 2
+            },
+            "detail": "RuleRepository::create capability=edit_posts action=deny"
+        },
+        {
+            "name": "single.rule_deny_edit_posts.admin_exempt",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=1 cap=edit_posts caps_seen=edit_posts",
+            "user_id": 1,
+            "cap": "edit_posts"
+        },
+        {
+            "name": "single.rule_deny_edit_posts.editor_denied",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=2 cap=edit_posts caps_seen=edit_posts",
+            "user_id": 2,
+            "cap": "edit_posts"
+        },
+        {
+            "name": "single.rule_deny_edit_posts.author_denied",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=3 cap=edit_posts caps_seen=edit_posts",
+            "user_id": 3,
+            "cap": "edit_posts"
+        },
+        {
+            "name": "single.rule_deny_edit_posts.raw_delete_users_subscriber_exempt",
+            "pass": true,
+            "expected": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": true,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=4 cap=edit_posts caps_seen=edit_posts",
+            "user_id": 4,
+            "cap": "edit_posts"
+        },
+        {
+            "name": "single.rule_deny_edit_posts.plain_subscriber_denied",
+            "pass": true,
+            "expected": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1
+            },
+            "actual": {
+                "can": false,
+                "map_meta_cap_filter_calls": 1,
+                "error": null
+            },
+            "detail": "user_id=5 cap=edit_posts caps_seen=edit_posts",
+            "user_id": 5,
+            "cap": "edit_posts"
+        },
+        {
+            "name": "single.kses.admin_unfiltered_html_keeps_script",
+            "pass": true,
+            "expected": {
+                "post_created": true,
+                "unfiltered_html_script_kept": true,
+                "map_meta_cap_filter_calls_bounded_1_to_49": true
+            },
+            "actual": {
+                "post_created": true,
+                "unfiltered_html_script_kept": true,
+                "map_meta_cap_filter_calls": 1,
+                "saved_content": "closure-before<script>window.__srm_closed=1</script>closure-after",
+                "error": null
+            },
+            "detail": "wp_insert_post user_id=1 caps_seen=read_private_posts",
+            "user_id": 1,
+            "cap": "content_save_pre/unfiltered_html"
+        },
+        {
+            "name": "single.kses.editor_unfiltered_html_keeps_script",
+            "pass": true,
+            "expected": {
+                "post_created": true,
+                "unfiltered_html_script_kept": true,
+                "map_meta_cap_filter_calls_bounded_1_to_49": true
+            },
+            "actual": {
+                "post_created": true,
+                "unfiltered_html_script_kept": true,
+                "map_meta_cap_filter_calls": 1,
+                "saved_content": "closure-before<script>window.__srm_closed=1</script>closure-after",
+                "error": null
+            },
+            "detail": "wp_insert_post user_id=2 caps_seen=read_private_posts",
+            "user_id": 2,
+            "cap": "content_save_pre/unfiltered_html"
+        },
+        {
+            "name": "single.kses.author_content_save_strips_script",
+            "pass": true,
+            "expected": {
+                "post_created": true,
+                "unfiltered_html_script_kept": false,
+                "map_meta_cap_filter_calls_bounded_1_to_49": true
+            },
+            "actual": {
+                "post_created": true,
+                "unfiltered_html_script_kept": false,
+                "map_meta_cap_filter_calls": 1,
+                "saved_content": "closure-beforeclosure-after",
+                "error": null
+            },
+            "detail": "wp_insert_post user_id=3 caps_seen=read_private_posts",
+            "user_id": 3,
+            "cap": "content_save_pre/unfiltered_html"
+        }
+    ]
+}
